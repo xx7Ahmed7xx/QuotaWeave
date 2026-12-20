@@ -25,3 +25,11 @@
 - Added `examples/openai_rate_limits.py` and adapter documentation.
 - Full pytest suite: 56 passed. Ruff: all checks passed. Synthetic example executed successfully.
 - Live OpenAI integration was not attempted; the adapter requires caller-supplied response headers.
+
+## Phase 4 — Read-only command line
+
+- Added `quotaweave list`, `show`, and `history` commands with JSON output and a `python -m quotaweave` entry point.
+- Added SQLite `read_only=True` mode using SQLite URI `mode=ro`; read-only access rejects missing or unsupported databases and blocks saves/rebuilds.
+- Added CLI tests for each command, missing data/database, and read-only immutability; added storage concurrency and history immutability tests.
+- Full pytest suite: 65 passed. Ruff: all checks passed. Installed editable entry point was exercised against a temporary database.
+- No HTTP API, network request, provider credentials, or runtime dependency was added.

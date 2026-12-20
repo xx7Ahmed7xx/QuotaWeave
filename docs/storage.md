@@ -45,6 +45,10 @@ schema version.
 Construct `SQLiteStorage("path/to/quotaweave.db")` or
 `SQLiteStorage(":memory:")`. Close it explicitly or use it as a context
 manager. SQLite connections are synchronous and scoped to the creating thread.
+For inspection, `SQLiteStorage("path/to/quotaweave.db", read_only=True)` opens
+an existing schema-version-1 file with SQLite URI `mode=ro`; saves and rebuilds
+raise `PermissionError`, and missing or unsupported databases are not created
+or migrated.
 The schema stores one resolved status per normalized key. It does not yet
 apply freshness-based authority changes, expose deletion/retention controls,
 or retain a separate resolution-event audit log. In-memory storage still keeps

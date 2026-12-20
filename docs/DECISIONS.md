@@ -31,3 +31,7 @@ Codex is the primary implementation agent in the single permanent repository. Op
 ## D-008: Transport-independent first provider adapter
 
 Provider adapters parse caller-supplied provider data and do not own network transport, credentials, or retry policy. The first adapter parses OpenAI response rate-limit headers using only the standard library. This establishes and tests the boundary without adding an SDK dependency or making live requests.
+
+## D-009: Read-only CLI for local operations
+
+Choose a standard-library CLI over an HTTP API for the first operational interface. It lists resolved statuses and observation history using SQLite read-only mode, so inspection cannot create, migrate, or mutate user databases.

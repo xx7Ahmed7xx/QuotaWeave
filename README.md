@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — Phases 1 through 3.
+Early prototype — Phases 1 through 4.
 
 ## Design principles
 
@@ -34,6 +34,7 @@ The initial prototype provides:
 - An in-memory reference backend behind the `QuotaStorage` protocol.
 - A SQLite backend with persistent observation history and resolved statuses.
 - A transport-independent OpenAI response-header adapter for request and token rate limits.
+- A read-only CLI for inspecting resolved statuses and SQLite observation history.
 - A minimal quota state engine with explicit save outcomes.
 
 ### Observation reconciliation
@@ -78,7 +79,15 @@ reported, including valid usage above the limit; `remaining` and `overage`
 report the non-negative portions separately. Timestamps require a usable UTC
 offset.
 
-Additional provider adapters, API, CLI, routing, and persistence enhancements such as optional Redis support are planned for later phases.
+Additional provider adapters, an API, routing, and persistence enhancements such as optional Redis support are planned for later phases.
+
+### Command line
+
+After installing the project, use `quotaweave --database PATH list` to list
+resolved statuses, `show --provider NAME --resource NAME` to inspect one, and
+`history --provider NAME --resource NAME` to view retained observations. The
+CLI opens an existing schema-version-1 database in SQLite read-only mode; it
+does not create, migrate, or update database files. See [CLI usage](docs/cli.md).
 
 ## License
 

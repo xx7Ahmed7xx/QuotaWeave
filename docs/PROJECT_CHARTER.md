@@ -15,7 +15,7 @@ QuotaWeave is an independent, Python-first infrastructure intelligence library f
 
 ## Current scope
 
-Implemented: normalized quota model, source/confidence metadata, in-memory reconciliation, SQLite observation history and resolved statuses, a minimal engine, and a transport-independent OpenAI response rate-limit header adapter. There are no Redis backend, HTTP API, CLI, routing, or forecasting features.
+Implemented: normalized quota model, source/confidence metadata, in-memory reconciliation, SQLite observation history and resolved statuses, a minimal engine, a transport-independent OpenAI response rate-limit header adapter, and a read-only CLI. There are no Redis backend, HTTP API, routing, or forecasting features.
 
 ## Quality bar
 

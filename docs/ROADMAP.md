@@ -7,7 +7,7 @@
 - Phase 2B: SQLite history, resolved-state table, schema version 1, transactional saves, restart recovery, and rebuild.
 - Phase 2C: project charter and architecture docs, agent procedures, health check, isolated worktree setup, and complete Apache 2.0 license text.
 
-## Next phases
+## Milestones
 
 ### Phase 3 — Provider adapter boundary
 
@@ -17,7 +17,7 @@ The implementation defines a transport-independent adapter protocol and normaliz
 
 ### Phase 4 — Operational interfaces
 
-Evaluate a read-only API and/or CLI over the engine and storage contracts. Define authentication and deployment requirements before implementation.
+**Status: complete.** Implemented a stdlib read-only CLI with `list`, `show`, and `history` commands over SQLite. It refuses missing or unsupported databases without creating or migrating them. Tests cover output, missing data/database, and read-only storage behavior. No HTTP API was added.
 
 ### Later
 

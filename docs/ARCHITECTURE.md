@@ -8,6 +8,7 @@
 - `storage.memory.InMemoryStorage` is the simple reference for current-status reconciliation.
 - `storage.sqlite.SQLiteStorage` provides durable history and resolved state using Python's standard-library `sqlite3`.
 - `adapters` defines the transport-independent provider contract and normalized outcomes. `OpenAIRateLimitAdapter` maps response headers into domain observations and has no HTTP or credential responsibilities.
+- `cli` is a read-only inspection interface over SQLite. Its connection uses SQLite URI `mode=ro`, validates the existing schema, and cannot initialize or mutate a database.
 
 ## SQLite schema version 1
 
@@ -31,6 +32,10 @@ Authority order is `provider_reported` > `observed` > `estimated` > `unknown`. A
 
 Adapters consume provider data supplied by a caller and return `AdapterResult` observations or a typed `AdapterError`. The first adapter parses OpenAI response rate-limit headers for requests, tokens, and project-scoped tokens. Reset values are durations relative to the supplied aware observation time. It does not make requests, retry, log headers, or handle credentials. OpenAI documents these headers as per-response rate-limit metadata; they do not represent cumulative billing or usage.
 
+## Command-line boundary
+
+The CLI provides `list`, `show`, and `history` commands that return JSON. It requires an existing compatible database and opens it read-only. It cannot create a database, migrate a schema, save observations, or rebuild resolved state.
+
 ## Boundaries and limitations
 
-The engine remains independent of SQLite. The SQLite connection is synchronous and intended for use by the creating thread. The current schema has no retention controls or resolution-event log. In-memory storage does not keep observation history. Provider adapters, API, CLI, Redis, routing, and forecasting are out of scope for the implemented foundation.
+The engine remains independent of SQLite. The SQLite connection is synchronous and intended for use by the creating thread. The current schema has no retention controls or resolution-event log. In-memory storage does not keep observation history. Additional provider adapters, HTTP API, Redis, routing, and forecasting are outside the implemented foundation.

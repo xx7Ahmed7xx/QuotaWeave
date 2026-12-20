@@ -63,16 +63,39 @@ class SQLiteStorage:
     :meth:`close` when finished; the connection is not opened implicitly again.
     """
 
-    def __init__(self, database: str | Path) -> None:
+    def __init__(self, database: str | Path, *, read_only: bool = False) -> None:
         self.database = str(database)
-        self._connection = sqlite3.connect(self.database, isolation_level=None)
+        self.read_only = read_only
+        if read_only:
+            if self.database == ":memory:":
+                raise ValueError("read-only mode requires an existing file database")
+            database_uri = f"{Path(self.database).resolve().as_uri()}?mode=ro"
+            self._connection = sqlite3.connect(
+                database_uri, uri=True, isolation_level=None
+            )
+        else:
+            self._connection = sqlite3.connect(self.database, isolation_level=None)
         self._connection.row_factory = sqlite3.Row
         self._connection.execute("PRAGMA foreign_keys = ON")
         try:
-            self._initialize_schema()
+            if read_only:
+                self._validate_existing_schema()
+            else:
+                self._initialize_schema()
         except Exception:
             self._connection.close()
             raise
+
+    def _validate_existing_schema(self) -> None:
+        row = self._connection.execute(
+            "SELECT version FROM schema_info WHERE singleton = 1"
+        ).fetchone()
+        if row is None or row["version"] != SCHEMA_VERSION:
+            version = row["version"] if row else "missing"
+            raise RuntimeError(
+                f"read-only database schema version {version} is not supported "
+                f"(expected {SCHEMA_VERSION})"
+            )
 
     def _initialize_schema(self) -> None:
         connection = self._connection
@@ -139,6 +162,8 @@ class SQLiteStorage:
         )
 
     def save(self, status: QuotaStatus) -> SaveResult:
+        if self.read_only:
+            raise PermissionError("cannot save through read-only SQLite storage")
         observation_id = _observation_id(status)
         connection = self._connection
         connection.execute("BEGIN IMMEDIATE")
@@ -226,6 +251,8 @@ class SQLiteStorage:
         return row["resolution_reason"] if row else None
 
     def rebuild(self) -> int:
+        if self.read_only:
+            raise PermissionError("cannot rebuild through read-only SQLite storage")
         connection = self._connection
         connection.execute("BEGIN IMMEDIATE")
         try:

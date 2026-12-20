@@ -1,3 +1,5 @@
+import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
 import pytest
@@ -205,3 +207,35 @@ def test_openai_adapter_observations_persist_and_reopen(tmp_path):
     reopened = SQLiteStorage(database)
     assert reopened.get("openai", "tokens_per_window").used == 16
     reopened.close()
+
+
+def test_observation_history_rejects_updates_and_deletes(tmp_path):
+    storage = SQLiteStorage(tmp_path / "quota.db")
+    storage.save(status())
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        storage._connection.execute("UPDATE observations SET used = 2")
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        storage._connection.execute("DELETE FROM observations")
+    assert len(storage.list_observations("p", "r")) == 1
+    storage.close()
+
+
+def test_concurrent_connections_preserve_all_observations_and_latest_status(tmp_path):
+    database = tmp_path / "concurrent.db"
+    timestamps = [datetime(2025, 1, 1, tzinfo=UTC).replace(second=index) for index in range(12)]
+    observations = [
+        status(used=index + 1, observed_at=timestamp)
+        for index, timestamp in enumerate(timestamps)
+    ]
+
+    def save_one(observation):
+        with SQLiteStorage(database) as storage:
+            return storage.save(observation)
+
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        results = list(executor.map(save_one, observations))
+
+    assert len(results) == len(observations)
+    with SQLiteStorage(database, read_only=True) as storage:
+        assert len(storage.list_observations("p", "r")) == 12
+        assert storage.get("p", "r") == observations[-1]
