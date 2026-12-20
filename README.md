@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — Phases 1 and 2.
+Early prototype — Phases 1 through 3.
 
 ## Design principles
 
@@ -33,6 +33,7 @@ The initial prototype provides:
 - Observation source and confidence metadata.
 - An in-memory reference backend behind the `QuotaStorage` protocol.
 - A SQLite backend with persistent observation history and resolved statuses.
+- A transport-independent OpenAI response-header adapter for request and token rate limits.
 - A minimal quota state engine with explicit save outcomes.
 
 ### Observation reconciliation
@@ -77,7 +78,7 @@ reported, including valid usage above the limit; `remaining` and `overage`
 report the non-negative portions separately. Timestamps require a usable UTC
 offset.
 
-Provider adapters, API, CLI, routing, and persistence enhancements such as optional Redis support are planned for later phases.
+Additional provider adapters, API, CLI, routing, and persistence enhancements such as optional Redis support are planned for later phases.
 
 ## License
 

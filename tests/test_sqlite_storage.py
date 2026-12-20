@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from quotaweave.adapters import OpenAIRateLimitAdapter
 from quotaweave.core.engine import QuotaEngine
 from quotaweave.domain.models import ObservationSource, QuotaStatus
 from quotaweave.storage.contract import SaveDisposition
@@ -181,3 +182,26 @@ def test_memory_database_supports_lifecycle():
     storage.save(status())
     assert storage.get("p", "r") == status()
     storage.close()
+
+
+def test_openai_adapter_observations_persist_and_reopen(tmp_path):
+    database = tmp_path / "adapter.db"
+    adapted = OpenAIRateLimitAdapter().observe(
+        {
+            "x-ratelimit-limit-requests": "60",
+            "x-ratelimit-remaining-requests": "47",
+            "x-ratelimit-limit-tokens": "150000",
+            "x-ratelimit-remaining-tokens": "149984",
+        },
+        datetime(2025, 1, 1, tzinfo=UTC),
+    )
+    with SQLiteStorage(database) as storage:
+        engine = QuotaEngine(storage)
+        for observation in adapted.observations:
+            engine.record(observation)
+        assert len(engine.list_statuses()) == 2
+        assert len(storage.list_observations("openai", "requests_per_window")) == 1
+
+    reopened = SQLiteStorage(database)
+    assert reopened.get("openai", "tokens_per_window").used == 16
+    reopened.close()

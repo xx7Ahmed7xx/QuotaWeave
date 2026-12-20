@@ -27,3 +27,7 @@ Use explicit `BEGIN IMMEDIATE` transactions. A save's history and winner changes
 ## D-007: Single-folder development with temporary isolation
 
 Codex is the primary implementation agent in the single permanent repository. OpenCode is optional and normally reviews sequentially without editing the same files. Use a temporary branch and worktree only for genuine parallel implementation, with explicit task ownership and verified integration.
+
+## D-008: Transport-independent first provider adapter
+
+Provider adapters parse caller-supplied provider data and do not own network transport, credentials, or retry policy. The first adapter parses OpenAI response rate-limit headers using only the standard library. This establishes and tests the boundary without adding an SDK dependency or making live requests.

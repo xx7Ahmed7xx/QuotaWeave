@@ -16,3 +16,12 @@
 - Removed the old `opencode/phase3` worktree registration while preserving its branch. The empty directory could not be removed because Windows reported it was in use by running OpenCode processes; no process was terminated.
 - `.\scripts\health-check.ps1`: Python 3.13.5, 40 tests passed, Ruff clean.
 - `git diff --check`: passed; only Git line-ending conversion warnings were reported.
+
+## Phase 3 — Provider adapter boundary
+
+- Added a transport-independent adapter protocol with normalized result and error types.
+- Added an OpenAI rate-limit response-header adapter for requests, tokens, and project token dimensions. It performs no network calls and handles no credentials or retries.
+- Added synthetic tests for parsing, case-insensitive header names, reset durations, missing/partial/malformed data, over-limit values, and persistence integration.
+- Added `examples/openai_rate_limits.py` and adapter documentation.
+- Full pytest suite: 56 passed. Ruff: all checks passed. Synthetic example executed successfully.
+- Live OpenAI integration was not attempted; the adapter requires caller-supplied response headers.

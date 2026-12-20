@@ -11,7 +11,9 @@
 
 ### Phase 3 — Provider adapter boundary
 
-Design an adapter protocol and normalized error/result types. Implement one adapter with mocked tests. Keep credentials outside the repository and provider SDKs optional.
+**Status: complete.** Acceptance criteria were verified with the full test suite and Ruff.
+
+The implementation defines a transport-independent adapter protocol and normalized result/error types; parses OpenAI response rate-limit headers for request, token, and project-token dimensions; has synthetic normal, partial, malformed, over-limit, and persistence integration tests; adds no runtime dependency or credential handling; and documents data semantics and limitations. The parser accepts headers and an observation timestamp; callers own HTTP and retry behavior. No live request is made.
 
 ### Phase 4 — Operational interfaces
 

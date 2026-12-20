@@ -7,6 +7,7 @@
 - `storage.contract` defines the resolved-status contract, save outcomes, and the optional observation-history protocol.
 - `storage.memory.InMemoryStorage` is the simple reference for current-status reconciliation.
 - `storage.sqlite.SQLiteStorage` provides durable history and resolved state using Python's standard-library `sqlite3`.
+- `adapters` defines the transport-independent provider contract and normalized outcomes. `OpenAIRateLimitAdapter` maps response headers into domain observations and has no HTTP or credential responsibilities.
 
 ## SQLite schema version 1
 
@@ -25,6 +26,10 @@ Schema initialization and migration run in an explicit transaction. A new databa
 ## Reconciliation
 
 Authority order is `provider_reported` > `observed` > `estimated` > `unknown`. Authority outranks time; at equal authority, newer timestamps win; then higher confidence. Equal authority/time/confidence uses a stable lexical tie-break over unit, limit, usage, and reset timestamp. Save returns accepted, retained, or unchanged with a reason. No freshness-based authority changes are implemented.
+
+## Provider adapter boundary
+
+Adapters consume provider data supplied by a caller and return `AdapterResult` observations or a typed `AdapterError`. The first adapter parses OpenAI response rate-limit headers for requests, tokens, and project-scoped tokens. Reset values are durations relative to the supplied aware observation time. It does not make requests, retry, log headers, or handle credentials. OpenAI documents these headers as per-response rate-limit metadata; they do not represent cumulative billing or usage.
 
 ## Boundaries and limitations
 
