@@ -2,6 +2,7 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 
+from quotaweave.adapters import OpenAIRateLimitAdapter
 from quotaweave.cli import main
 from quotaweave.domain.models import ObservationSource, QuotaStatus
 from quotaweave.storage.sqlite import SQLiteStorage
@@ -74,6 +75,52 @@ def test_history_command_includes_retained_observations(tmp_path, capsys):
     output = json.loads(capsys.readouterr().out)
     assert result == 0
     assert len(output) == 2
+
+
+def test_mocked_provider_observation_is_visible_through_cli(tmp_path, capsys):
+    database = tmp_path / "provider.db"
+    adapter = OpenAIRateLimitAdapter()
+    result = adapter.observe(
+        {
+            "x-ratelimit-limit-requests": "60",
+            "x-ratelimit-remaining-requests": "47",
+            "x-ratelimit-reset-requests": "1s",
+        },
+        datetime(2025, 4, 5, 12, tzinfo=UTC),
+    )
+    with SQLiteStorage(database) as storage:
+        for observation in result.observations:
+            storage.save(observation)
+
+    assert main(
+        [
+            "--database",
+            str(database),
+            "show",
+            "--provider",
+            "openai",
+            "--resource",
+            "requests_per_window",
+        ]
+    ) == 0
+    current = json.loads(capsys.readouterr().out)
+    assert current["used"] == 13
+    assert current["remaining"] == 47
+
+    assert main(
+        [
+            "--database",
+            str(database),
+            "history",
+            "--provider",
+            "openai",
+            "--resource",
+            "requests_per_window",
+        ]
+    ) == 0
+    history = json.loads(capsys.readouterr().out)
+    assert len(history) == 1
+    assert history[0]["source"] == "provider_reported"
 
 
 def test_show_missing_status_returns_error_without_traceback(tmp_path, capsys):

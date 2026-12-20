@@ -19,6 +19,10 @@ The implementation defines a transport-independent adapter protocol and normaliz
 
 **Status: complete.** Implemented a stdlib read-only CLI with `list`, `show`, and `history` commands over SQLite. It refuses missing or unsupported databases without creating or migrating them. Tests cover output, missing data/database, and read-only storage behavior. No HTTP API was added.
 
+### Phase 5 — Project acceptance
+
+**Status: complete.** Verified a clean temporary virtual environment can build and install the wheel without runtime dependencies, import the public modules, and launch the installed CLI. Added a mocked provider-header-to-SQLite-to-CLI integration test. The complete suite and Ruff pass. Live provider calls remain outside acceptance because the adapter intentionally accepts caller-provided headers and owns no network transport or credentials.
+
 ### Later
 
 Consider retention and audit controls, freshness/staleness policy, optional shared storage, and routing/forecasting only after their semantics and user needs are specified. Redis, routing, and forecasting are not current implementation claims.

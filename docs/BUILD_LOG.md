@@ -33,3 +33,10 @@
 - Added CLI tests for each command, missing data/database, and read-only immutability; added storage concurrency and history immutability tests.
 - Full pytest suite: 65 passed. Ruff: all checks passed. Installed editable entry point was exercised against a temporary database.
 - No HTTP API, network request, provider credentials, or runtime dependency was added.
+
+## Phase 5 — Project acceptance
+
+- Added an end-to-end test that parses mocked OpenAI rate-limit headers, persists the resulting observation, and verifies it through the read-only CLI.
+- Built and installed the wheel in a temporary clean Python 3.13.5 virtual environment; verified imports for the package, SQLite backend, and adapter, then ran the installed `quotaweave --help` entry point. The temporary environment was removed afterward.
+- Full pytest suite: 66 passed. Ruff: all checks passed. `git diff --check`: passed.
+- No project configuration file or credentials are required or consumed by current functionality; live provider transport and authentication are intentionally caller-owned and unverified.
