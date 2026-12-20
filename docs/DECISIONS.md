@@ -24,6 +24,6 @@ Use stdlib `sqlite3` as the reference persistent backend, avoiding runtime depen
 
 Use explicit `BEGIN IMMEDIATE` transactions. A save's history and winner changes commit or roll back together. Rebuild replaces resolved pointers atomically without mutating history.
 
-## D-007: Agent isolation
+## D-007: Single-folder development with temporary isolation
 
-Codex owns the primary working tree. OpenCode uses a separate branch and Git worktree. Do not concurrently edit the same worktree; integrate only after review and checks.
+Codex is the primary implementation agent in the single permanent repository. OpenCode is optional and normally reviews sequentially without editing the same files. Use a temporary branch and worktree only for genuine parallel implementation, with explicit task ownership and verified integration.

@@ -29,4 +29,4 @@ Do not claim a check passed unless it ran to completion. Avoid installing depend
 
 ## Collaboration
 
-Codex is the primary implementation agent. OpenCode is a secondary engineering and review agent and must use its own Git worktree and branch. ChatGPT coordinates architecture and task boundaries. Do not have two agents edit one working tree. Review agent changes before integration, run the health check, and report which branch and files were reviewed.
+Codex is the primary implementation agent. OpenCode is an optional secondary reviewer or developer and normally works sequentially in the single main repository. Assign one owner per implementation scope and do not have two agents edit the same files concurrently. Use a temporary branch and worktree only for genuine parallel work. ChatGPT coordinates architecture and task boundaries. Review agent changes before integration, run the health check, and report which branch and files were reviewed.

@@ -2,7 +2,7 @@
 
 ## Verified baseline
 
-Last independently checked during Phase 2C: `.venv` pytest completed with 40 passed; Ruff reported all checks passed. The source worktree is on branch `main` at `fb02032` (Initial Phase 1 prototype), with Phase 2A/2B files and Phase 2C foundation changes uncommitted. No commit was created during Phase 2C.
+The Phase 2A/2B/2C baseline is committed on `main` at `ffcf2d0` (`chore: establish autonomous development foundation`). The project health check most recently completed with 40 tests passing and Ruff clean. The repository uses one permanent working directory; OpenCode is optional and temporary worktrees are reserved for genuine parallel implementation.
 
 ## Implemented
 
@@ -14,4 +14,4 @@ Redis, provider adapters, API, CLI, routing, forecasting, freshness-based reconc
 
 ## Working agreements
 
-Preserve existing uncommitted work. Run `scripts/health-check.ps1` before handoff. The OpenCode worktree setup script intentionally refuses a dirty source tree; the current Phase 2A/2B and Phase 2C changes must first be integrated into a clean base by the project owner. Never copy or discard those changes implicitly.
+Preserve existing uncommitted work. Run `scripts/health-check.ps1` before handoff. Assign explicit task ownership and avoid concurrent edits to the same files. Never copy or discard changes implicitly.
