@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import StrEnum
 
 
-class ObservationSource(str, Enum):
+class ObservationSource(StrEnum):
     """Origin of a quota observation."""
 
     PROVIDER_REPORTED = "provider_reported"
@@ -41,24 +41,29 @@ class QuotaStatus:
         if self.used < 0:
             raise ValueError("used cannot be negative")
 
-        if self.used > self.limit:
-            raise ValueError("used cannot exceed limit")
-
         if not self.unit.strip():
             raise ValueError("unit cannot be empty")
 
         if not 0.0 <= self.confidence <= 1.0:
             raise ValueError("confidence must be between 0 and 1")
 
-        if self.observed_at.tzinfo is None:
+        if self.observed_at.utcoffset() is None:
             raise ValueError("observed_at must be timezone-aware")
 
-        if self.reset_at is not None and self.reset_at.tzinfo is None:
+        if self.reset_at is not None and self.reset_at.utcoffset() is None:
             raise ValueError("reset_at must be timezone-aware")
+
+        object.__setattr__(self, "provider", self.provider.strip().casefold())
+        object.__setattr__(self, "resource", self.resource.strip().casefold())
+        object.__setattr__(self, "unit", self.unit.strip())
 
     @property
     def remaining(self) -> int:
-        return self.limit - self.used
+        return max(0, self.limit - self.used)
+
+    @property
+    def overage(self) -> int:
+        return max(0, self.used - self.limit)
 
     @property
     def utilization(self) -> float:

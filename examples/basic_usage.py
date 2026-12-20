@@ -1,11 +1,11 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from quotaweave.core.engine import QuotaEngine
 from quotaweave.domain.models import ObservationSource, QuotaStatus
 
 engine = QuotaEngine()
 
-now = datetime.now(timezone.utc)
+now = datetime.now(UTC)
 
 engine.record(
     QuotaStatus(

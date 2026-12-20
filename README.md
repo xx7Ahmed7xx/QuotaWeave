@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — Phase 1.
+Early prototype — Phases 1 and 2.
 
 ## Design principles
 
@@ -31,10 +31,53 @@ The initial prototype provides:
 
 - Provider-independent quota status models.
 - Observation source and confidence metadata.
-- In-memory storage.
-- A minimal quota state engine.
+- An in-memory reference backend behind the `QuotaStorage` protocol.
+- A SQLite backend with persistent observation history and resolved statuses.
+- A minimal quota state engine with explicit save outcomes.
 
-Persistence, provider adapters, API, CLI and routing are planned for later phases.
+### Observation reconciliation
+
+Storage keeps one resolved current status per normalized provider/resource pair.
+Source authority is ordered `provider_reported` > `observed` > `estimated` >
+`unknown`. Higher authority wins even when its timestamp is older. At equal
+authority, newer timestamps win; at equal timestamps, higher confidence wins.
+If authority, timestamp, and confidence all tie, a stable lexical comparison
+of unit, limit, usage, and reset time selects the winner. Identical ranked
+observations leave the current status unchanged. `record` returns an explicit
+accepted, retained, or unchanged result with a reason, so callers can see why
+an observation did not become current. When sources disagree, the more
+authoritative source remains current.
+
+### SQLite storage
+
+`SQLiteStorage(path)` implements `QuotaStorage` and the observation history
+extension. It accepts a filesystem path or `":memory:"`, creates its schema
+when needed, and should be closed with `close()` or a `with` block. Every valid
+submission is retained in immutable history, including older and lower
+authority observations. `list_observations(provider, resource)` reads history;
+`get` and `list_all` return only resolved current statuses. A content-derived
+SHA-256 identity makes exact submissions idempotent; equivalent timestamps
+expressed with different UTC offsets share an identity. Duplicate submissions
+do not create another history row.
+
+Schema version 1 uses `schema_info`, `observations`, and `resolved_statuses`.
+Observation lookup is indexed by normalized provider/resource and timestamp.
+Startup creates version 1 transactionally for a new database and rejects a
+database with a newer unsupported version. Saves atomically insert history and
+update the resolved pointer. `rebuild()` recalculates all resolved pointers
+from history using the same reconciliation code. `get_resolution_reason()`
+reports why the winning observation became current.
+
+Reconciliation does not yet apply freshness-based authority changes. The
+Phase 2A authority ordering is fixed until a future policy revision.
+
+Provider and resource identifiers are stripped and case-folded when a status
+is created and when storage is queried. Limits and usage are preserved as
+reported, including valid usage above the limit; `remaining` and `overage`
+report the non-negative portions separately. Timestamps require a usable UTC
+offset.
+
+Provider adapters, API, CLI, routing, and persistence enhancements such as optional Redis support are planned for later phases.
 
 ## License
 
