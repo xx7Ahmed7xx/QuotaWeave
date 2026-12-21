@@ -20,7 +20,7 @@ For occasional parallel implementation, create a temporary branch/worktree from 
 1. Read `AGENTS.md` and relevant architecture/decision docs.
 2. Inspect `git status --short`; preserve and report existing user changes.
 3. Inspect implementation and tests before editing. Describe compatibility impact for public contracts or storage/schema changes.
-4. Keep changes within the assigned scope. Do not create commits or rewrite history unless requested.
+4. Keep changes within the assigned scope. Create one descriptive commit after an owner-approved milestone is fully verified; never rewrite history.
 5. Run `scripts/health-check.ps1` or the equivalent project pytest and Ruff commands, then report exact results.
 
 ## OpenCode procedure

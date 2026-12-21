@@ -1,6 +1,6 @@
 # Architecture
 
-## Layers
+## Implemented layers
 
 - `domain.models.QuotaStatus` is the provider-independent immutable status value. Provider/resource identifiers are stripped and case-folded; source, confidence, values, unit, and aware timestamps are validated.
 - `core.engine.QuotaEngine` depends on the `QuotaStorage` protocol and defaults to `InMemoryStorage` only when no backend is supplied.
@@ -9,6 +9,23 @@
 - `storage.sqlite.SQLiteStorage` provides durable history and resolved state using Python's standard-library `sqlite3`.
 - `adapters` defines the transport-independent provider contract and normalized outcomes. `OpenAIRateLimitAdapter` maps response headers into domain observations and has no HTTP or credential responsibilities.
 - `cli` is a read-only inspection interface over SQLite. Its connection uses SQLite URI `mode=ro`, validates the existing schema, and cannot initialize or mutate a database.
+
+## Target module boundaries
+
+The following are approved target boundaries; most modules are not implemented yet:
+
+- `domain`: provider-independent identities, scopes, evidence, measurements, observations, freshness, assessments, and route-plan values. No provider SDK, web framework, SQLite, proxy, or credential-store imports.
+- `application`: profile validation, credential references, collection/check services, assessment, and route-planning orchestration. Depend on ports/protocols, not concrete adapters.
+- `profiles`: versioned non-secret provider/account/deployment metadata. Credential values are resolved separately.
+- `credentials`: a narrow secret-store protocol with platform backends (Windows Credential Manager, macOS Keychain, Linux Secret Service) and explicit environment/deployment injection. Secure-store unavailability is reported clearly; no custom portable encrypted vault in the first release.
+- `adapters.providers`: active provider quota/account checks and passive response observation, each declaring supported methods, dimensions, scopes, auth requirements, and error behavior.
+- `adapters.proxies`: optional integration boundaries for LiteLLM and other proxies. These provide observations/signals without taking ownership of proxy request execution.
+- `routing`: independent eligibility, constraints, ranking, and explainable route plans. It has no dependency on inference gateway code.
+- `storage`: protocols plus in-memory and SQLite implementations. Credentials never enter quota storage. Redis is an optional implementation for distributed state/coordination.
+- `interfaces.sdk`, `interfaces.cli`, and `interfaces.api`: thin entrypoints over the same application services.
+- `gateway` (later optional extra): request execution, provider/local inference calls, streaming, timeouts, and execution retries. It consumes routing plans; routing never imports gateway.
+
+The library and local service/API are first-class products and must share domain, application services, adapters, and storage protocols. Optional gateway or proxy dependencies must not be required to install/use the core, SDK, CLI, local API, or routing engine.
 
 ## SQLite schema version 1
 
@@ -32,10 +49,14 @@ Authority order is `provider_reported` > `observed` > `estimated` > `unknown`. A
 
 Adapters consume provider data supplied by a caller and return `AdapterResult` observations or a typed `AdapterError`. The first adapter parses OpenAI response rate-limit headers for requests, tokens, and project-scoped tokens. Reset values are durations relative to the supplied aware observation time. It does not make requests, retry, log headers, or handle credentials. OpenAI documents these headers as per-response rate-limit metadata; they do not represent cumulative billing or usage.
 
+## Proposed LiteLLM bridge
+
+`docs/litellm-bridge.md` records a future integration proposal, not current behavior. Its direction is for LiteLLM to own model requests while a bridge maps explicit provider profile/deployment metadata and credential references to quota scopes, feeds response metadata or supported active checks into QuotaWeave adapters, and exposes availability signals to LiteLLM candidate filtering/ranking. A versioned JSON profile is the proposed direction; secret values belong in an OS or deployment credential store, not JSON or SQLite. Use stable configured identifiers rather than raw-key identities; provider quota scope may be account-, project-, key-, or organization-wide. Exact schema, availability states, and LiteLLM integration point remain unresolved. Providers with no accessible quota signal must be represented as unsupported or unknown rather than reported as exact current quota.
+
 ## Command-line boundary
 
 The CLI provides `list`, `show`, and `history` commands that return JSON. It requires an existing compatible database and opens it read-only. It cannot create a database, migrate a schema, save observations, or rebuild resolved state.
 
 ## Boundaries and limitations
 
-The engine remains independent of SQLite. The SQLite connection is synchronous and intended for use by the creating thread. The current schema has no retention controls or resolution-event log. In-memory storage does not keep observation history. Additional provider adapters, HTTP API, Redis, routing, and forecasting are outside the implemented foundation.
+The current engine remains independent of SQLite. The SQLite connection is synchronous and intended for use by the creating thread. The current schema has no profiles, explicit quota scopes, evidence provenance, freshness, assessments, retention controls, or resolution-event log. In-memory storage does not keep observation history. The product target includes these capabilities, the local API, independent routing, proxy integrations, and a later optional gateway; they are not current implementation claims. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.

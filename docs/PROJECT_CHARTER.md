@@ -2,7 +2,7 @@
 
 ## Purpose
 
-QuotaWeave is an independent, Python-first infrastructure intelligence library for representing and inspecting API and AI capacity. It normalizes provider quota observations while preserving their source and confidence. It is not a provider gateway or model-routing service.
+QuotaWeave is a provider-independent, Python-first AI quota, usage, capacity, availability, and routing intelligence platform. It serves both as a reusable Python SDK and as a standalone local service with CLI and HTTP API. It must be useful to an individual without requiring an application, inference proxy, or hosted account. It supports future proxy and local-inference integrations.
 
 ## Principles
 
@@ -11,11 +11,20 @@ QuotaWeave is an independent, Python-first infrastructure intelligence library f
 - Persistence backends implement small contracts; optional infrastructure is not a runtime dependency of the core.
 - Reconciliation is deterministic and explainable.
 - Keep the project independent of LiteLLM.
+- Separate evidence/provenance, measurements, immutable observations, freshness, confidence, assessments, and routing signals.
+- Keep actual credentials outside quota data storage and configuration exports.
+- Routing decisions are an independent core capability; request execution belongs to a later optional gateway.
 - Test behavior at the domain, storage, and integration boundaries.
 
-## Current scope
+## Current implementation
 
-Implemented: normalized quota model, source/confidence metadata, in-memory reconciliation, SQLite observation history and resolved statuses, a minimal engine, a transport-independent OpenAI response rate-limit header adapter, and a read-only CLI. There are no Redis backend, HTTP API, routing, or forecasting features.
+The current implementation is an early library foundation: normalized quota model, source/confidence metadata, in-memory reconciliation, SQLite observation history and resolved statuses, a minimal engine, a transport-independent OpenAI response rate-limit header adapter, and a read-only CLI. It has no credential manager, provider quota discovery, local service/API, independent routing engine, proxy integration, or inference gateway.
+
+## Approved product scope
+
+The full approved product includes provider/account profiles, secure credential management, authorized provider quota checks, passive request observation, provider-specific adapters, published policy information, observed and estimated usage, multidimensional quota measurements, evidence provenance/confidence/freshness, historical observations and assessments, capacity and availability intelligence, Python SDK, CLI, local HTTP service, independent routing engine, optional proxy integrations, and a separate optional inference gateway. Redis may be added as an optional distributed backend; it is not required by the core. The approved roadmap and acceptance criteria are in `docs/ROADMAP.md`.
+
+`docs/litellm-bridge.md` records the proposed integration design. LiteLLM remains an optional integration and never a core dependency.
 
 ## Quality bar
 

@@ -1,5 +1,25 @@
 # Build log
 
+## M0 — Approved architecture and domain alignment
+
+- Reconciled the earlier library-only charter and roadmap to the owner-approved
+  product: SDK and local service/API, profiles and credentials, provider
+  intelligence, independent router, optional proxy integrations, and later
+  optional gateway.
+- Recorded decisions for SDK/service parity, distinct evidence/measurement/
+  observation/freshness/assessment/routing concepts, credential boundaries,
+  LiteLLM ownership, and router/gateway separation.
+- Replaced the vague later-phase list with M0–M8 and testable acceptance
+  criteria. Updated AGENTS and workflow commit guidance to match the mandate.
+- Added `docs/MIGRATION_ASSESSMENT.md`. It inventories current `QuotaStatus`
+  and SQLite v1 limitations and recommends preserving v1 rows/IDs, transactional
+  additive migration, explicit legacy-unscoped mapping, and ambiguity-safe
+  compatibility. No domain code or SQLite schema was changed in M0.
+- Preserved all pre-existing uncommitted documentation by incorporating and
+  aligning it; no files were reset or discarded.
+- Verification: `pytest -q` — 66 passed; Ruff — all checks passed;
+  `git diff --check` — passed. No product code or database migration was run.
+
 ## Phase 2C — Autonomous Development Foundation
 
 - Inspected Git state: branch `main`, baseline commit `fb02032`; Phase 2A/2B changes were uncommitted and preserved.
@@ -40,3 +60,12 @@
 - Built and installed the wheel in a temporary clean Python 3.13.5 virtual environment; verified imports for the package, SQLite backend, and adapter, then ran the installed `quotaweave --help` entry point. The temporary environment was removed afterward.
 - Full pytest suite: 66 passed. Ruff: all checks passed. `git diff --check`: passed.
 - No project configuration file or credentials are required or consumed by current functionality; live provider transport and authentication are intentionally caller-owned and unverified.
+
+## LiteLLM bridge design note
+
+- Documented a proposed LiteLLM bridge boundary, deployment identity, quota-scope distinction, credential handling, data flow, routing/logging direction, and unresolved design questions in `docs/litellm-bridge.md`.
+- Linked the proposal from architecture, charter, roadmap, and README; recorded D-010 explicitly as a proposal, not implementation approval.
+- No credential/configuration reader or bridge code was added. No `.env` or secret values were inspected.
+- Pytest: 66 passed. Ruff: all checks passed. `git diff --check`: passed.
+- Refined the proposal to include explicit provider profiles (proposed versioned JSON metadata), pluggable credential stores, active versus passive provider quota signals, and explicit unsupported/unknown outcomes when a provider exposes no accessible quota data.
+- Added source and confidence distinctions for live endpoint data, dashboard/public documentation, observed usage, and estimated usage; documented freshness, provider-change maintenance, and bounded retry/error-state handling.

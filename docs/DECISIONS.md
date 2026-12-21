@@ -35,3 +35,23 @@ Provider adapters parse caller-supplied provider data and do not own network tra
 ## D-009: Read-only CLI for local operations
 
 Choose a standard-library CLI over an HTTP API for the first operational interface. It lists resolved statuses and observation history using SQLite read-only mode, so inspection cannot create, migrate, or mutate user databases.
+
+## D-010: LiteLLM bridge boundary
+
+LiteLLM remains an optional integration. It owns its model requests, credentials, retries, cooldowns, and fallback execution. QuotaWeave supplies observations and explainable routing signals using stable non-secret profile/deployment identity and explicit provider quota scope. Use documented checks and caller/proxy response observations. Do not depend on undocumented LiteLLM internals; pin and contract-test supported versions. A provider with no accessible quota signal is unsupported/unknown, not guessed. Detailed integration remains subject to the roadmap's adapter/version acceptance criteria.
+
+## D-011: Equal first-class SDK and local service
+
+The reusable Python SDK and standalone local service with CLI and HTTP API are equal first-class product interfaces. They share the same domain model, application services, adapters, and storage ports; the service must not contain a second intelligence engine. The first usable product milestone is the SDK and CLI. The local API follows.
+
+## D-012: Evidence is not a single quota number
+
+Represent provider-reported evidence, published policy, dashboard-derived evidence, observed usage, and estimated/computed usage distinctly. Keep provenance, measurement, immutable observation, freshness, confidence, assessment, and routing signal separate. Never infer remaining quota from incomplete measurements. Preserve authority separately from freshness.
+
+## D-013: Independent routing engine; optional gateway
+
+Routing eligibility, constraints, ranking, and explainable route plans are a core independent capability usable without LiteLLM or a gateway. A later gateway may execute inference and consume routing plans, but the router must never depend on gateway code. Gateway dependencies remain optional.
+
+## D-014: Credential boundary
+
+Use OS credential stores by default, explicit deployment/environment-secret injection for headless operation, and explicit user-authorized imports. Do not silently scan for credentials. Keep credential values outside profiles, quota databases, logs, identifiers, telemetry, and exports. Do not build a custom portable encrypted vault in the first release. Dashboard scraping is deferred/experimental unless separately approved.

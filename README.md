@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — Phases 1 through 4.
+Early prototype — Phases 1 through 5.
 
 ## Design principles
 
@@ -12,7 +12,7 @@ Early prototype — Phases 1 through 4.
 - Apache License 2.0.
 - Independent of LiteLLM.
 - Provider-reported facts separated from estimates.
-- Optional Redis for shared state.
+- Optional infrastructure stays outside the core runtime dependency set.
 - SQLite for durable local persistence.
 - In-memory mode for lightweight deployments.
 
@@ -79,7 +79,7 @@ reported, including valid usage above the limit; `remaining` and `overage`
 report the non-negative portions separately. Timestamps require a usable UTC
 offset.
 
-Additional provider adapters, an API, routing, and persistence enhancements such as optional Redis support are planned for later phases.
+Additional provider adapters, an API, routing, and persistence enhancements such as optional Redis support are planned for later phases. A possible LiteLLM bridge is documented as a proposal in [docs/litellm-bridge.md](docs/litellm-bridge.md); it is not implemented.
 
 ### Command line
 

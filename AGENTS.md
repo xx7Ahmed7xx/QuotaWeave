@@ -2,12 +2,15 @@
 
 ## Project boundaries
 
-- QuotaWeave is Python-first and provider-independent. Do not add a LiteLLM runtime dependency.
+- QuotaWeave is Python-first and provider-independent. LiteLLM is an optional integration, never a core dependency.
+- The approved product includes a reusable SDK and standalone local service/CLI/API, with an independent routing engine and a later optional inference gateway.
 - Keep domain and core code independent of SQLite and provider SDKs.
-- `QuotaStorage` is the resolved-status contract. SQLite additionally retains immutable incoming observations.
+- Keep credential values outside profiles, quota databases, logs, exceptions, identifiers, telemetry and exports. Use explicit imports; do not silently scan for credentials.
+- Distinguish provider evidence, published policy, dashboard-derived data, observed usage and estimates. Never claim exact quota without evidence.
+- `QuotaStorage` is the current resolved-status contract. SQLite retains immutable incoming observations; future schema changes must preserve history and support migration from schema version 1.
 - Preserve SQLite schema versioning, transaction boundaries, and reconciliation behavior unless a decision is documented first.
-- Do not add credentials, `.env` files, or machine-specific configuration to the repository.
-- Do not create commits, rewrite history, or operate in another agent's worktree unless requested.
+- Never add credentials, `.env` values, or machine-specific configuration to the repository.
+- Follow the current owner-approved mandate for milestone commits. Never rewrite history or operate in another agent's worktree without assigned ownership.
 
 ## Before editing
 
@@ -15,6 +18,7 @@
 2. Run `git status --short` and preserve all existing changes.
 3. Inspect current code and tests before proposing edits.
 4. State the design and compatibility impact before implementing cross-cutting changes.
+5. For domain or storage migrations, read `docs/MIGRATION_ASSESSMENT.md` and update it before changing the schema.
 
 ## Verification
 

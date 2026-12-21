@@ -1,28 +1,173 @@
-# Roadmap
+# Approved roadmap
 
-## Completed foundation
+All milestones are ordered by dependency. M0 is the current documentation and
+architecture reconciliation. M1 follows M0. The current implementation is a
+foundation only; future scope below is approved by the product mandate, not a
+claim that it has shipped.
 
-- Phase 1: provider-independent quota model, in-memory store, minimal engine.
-- Phase 2A: validation, normalized identifiers, over-limit representation, storage protocol, and deterministic reconciliation.
-- Phase 2B: SQLite history, resolved-state table, schema version 1, transactional saves, restart recovery, and rebuild.
-- Phase 2C: project charter and architecture docs, agent procedures, health check, isolated worktree setup, and complete Apache 2.0 license text.
+## M0 — Architecture and domain alignment
 
-## Milestones
+**Status: complete.** Documentation-only reconciliation and migration-impact review are verified.
 
-### Phase 3 — Provider adapter boundary
+**Acceptance criteria**
 
-**Status: complete.** Acceptance criteria were verified with the full test suite and Ruff.
+- Charter reflects SDK and standalone local service/API as first-class products.
+- Architecture records module/dependency boundaries, independent routing, and
+  later optional inference gateway.
+- Decisions record credential boundary, evidence model, service/SDK parity,
+  routing/gateway separation, and optional proxy integrations.
+- Roadmap contains M0–M8 with dependencies and testable acceptance criteria.
+- Project state/build log distinguish implemented behavior from approved scope.
+- A migration-impact document inventories schema/domain incompatibilities and
+  states a safe backward-compatible migration sequence.
+- Existing tests and Ruff pass; no core/schema change is included in M0.
 
-The implementation defines a transport-independent adapter protocol and normalized result/error types; parses OpenAI response rate-limit headers for request, token, and project-token dimensions; has synthetic normal, partial, malformed, over-limit, and persistence integration tests; adds no runtime dependency or credential handling; and documents data semantics and limitations. The parser accepts headers and an observation timestamp; callers own HTTP and retry behavior. No live request is made.
+## M1 — Profiles and credential management
 
-### Phase 4 — Operational interfaces
+Create versioned provider/account/deployment profile metadata and validation.
+Implement credential-store protocol, Windows Credential Manager, macOS
+Keychain, Linux Secret Service when available, and explicit environment or
+deployment-secret injection for headless environments. Add explicit profile
+and credential CLI operations (hidden input, import by explicit path, redact
+all outputs). Never silently discover `.env` files. Do not include a custom
+portable encrypted vault in the first release.
 
-**Status: complete.** Implemented a stdlib read-only CLI with `list`, `show`, and `history` commands over SQLite. It refuses missing or unsupported databases without creating or migrating them. Tests cover output, missing data/database, and read-only storage behavior. No HTTP API was added.
+**Acceptance criteria**
 
-### Phase 5 — Project acceptance
+- Multiple profiles/credentials/scopes validate with stable non-secret IDs.
+- Profile export contains only metadata and credential references.
+- Secrets are absent from SQLite, logs, exceptions, test snapshots, and
+  exported files; redaction tests cover failure paths.
+- Backends fail clearly and safely when unavailable; no plaintext fallback is
+  silent. Windows, macOS, Linux desktop, and headless injection behavior have
+  platform-appropriate tests or documented verification limits.
+- Explicit `.env`/config import is opt-in and does not modify the source file.
+- Existing library/storage behavior remains compatible.
 
-**Status: complete.** Verified a clean temporary virtual environment can build and install the wheel without runtime dependencies, import the public modules, and launch the installed CLI. Added a mocked provider-header-to-SQLite-to-CLI integration test. The complete suite and Ruff pass. Live provider calls remain outside acceptance because the adapter intentionally accepts caller-provided headers and owns no network transport or credentials.
+## M2 — Provider intelligence engine and adapters
 
-### Later
+Add the provider-independent evidence, measurement, collection, freshness,
+assessment, and capability models. Implement adapter ports for active
+documented quota/account checks and passive response observation. Support
+provider-reported, published policy, dashboard-derived (experimental),
+observed, and estimated evidence distinctly. Add a provider capability/source
+matrix; start with integrations having a documented source and test contract.
 
-Consider retention and audit controls, freshness/staleness policy, optional shared storage, and routing/forecasting only after their semantics and user needs are specified. Redis, routing, and forecasting are not current implementation claims.
+**Acceptance criteria**
+
+- Multi-dimensional units, scopes, time windows, reset semantics, collection
+  timestamps, provenance, and confidence are explicit.
+- Incomplete data never fabricates remaining quota; unknown/unsupported,
+  stale, temporarily unavailable, auth failure, limited and exhausted are
+  distinct results.
+- Retry behavior is bounded, respects `Retry-After`, and does not loop on
+  invalid credentials.
+- Adapters have mocked contract tests for success, malformed data, auth,
+  throttling, outage, partial data, reset handling, and schema drift.
+- Published policy and computed usage are never represented as live provider
+  remaining quota. Live behavior is reported unverified absent real authorized
+  tests.
+
+## M3 — Python SDK and standalone CLI (first usable release)
+
+Expose stable public services for profiles, checks, observations, assessments,
+history, and credential references. Provide user workflows to configure
+profiles, run checks, view source/freshness, and inspect history. The CLI
+reuses application services and supports file/in-memory SQLite workflows.
+
+**Acceptance criteria**
+
+- An individual can install and use QuotaWeave without an application,
+  proxy, or hosted account.
+- SDK and CLI share the same services and behavior.
+- Install, import, profile, check, status, error, and read-only/history paths
+  are documented and tested in a clean environment.
+- No credential value is printed; sensitive error cases are redacted.
+
+## M4 — Local service and HTTP API
+
+Provide an optional local service over the same application services. Define
+local authentication/access policy, bind defaults, API versioning, lifecycle,
+health, and error contracts. No second intelligence engine.
+
+**Acceptance criteria**
+
+- API contract tests cover profiles, checks, assessments, history, and error
+  states without requiring external provider access.
+- Service uses safe local defaults and does not expose credentials in payloads
+  or logs.
+- SDK/CLI and HTTP API produce consistent assessments from the same state.
+- Web framework dependencies are optional if they are not needed by the core.
+
+## M5 — Independent routing decision engine
+
+Add deployment candidates, eligibility constraints, ranking, user
+preferences, cost/capability/locality inputs, and explainable route plans.
+Support local models and online providers. Do not execute inference requests.
+
+**Acceptance criteria**
+
+- Router operates without LiteLLM and without gateway dependencies.
+- Deterministic tests cover eligible/ineligible/unknown/stale candidates,
+  constraints, ranking, ties, policy overrides, local/cloud choices, and no
+  eligible destination.
+- Every route plan explains selected and rejected candidates with evidence,
+  scope, freshness, and applied policy.
+- Concurrent/stale quota checks cannot be represented as guaranteed
+  reservations.
+
+## M6 — LiteLLM and other proxy integrations
+
+Add optional integrations that connect stable proxy deployment identities to
+profiles and provide observations/routing signals. Proxies retain request
+execution, credentials, retries, cooldowns, and fallback behavior.
+
+**Acceptance criteria**
+
+- Each supported proxy/version is explicitly documented and contract-tested.
+- Integrations use documented extension points and do not rely on undocumented
+  internals or extract raw keys from process memory.
+- Mocked end-to-end tests cover observations, correlation, decisions/logging,
+  errors, and redaction.
+- Integration dependencies are optional and absent from core installs.
+
+## M7 — Optional inference gateway
+
+Only after M3–M6, consider a separate optional gateway that accepts inference
+requests, consumes router plans, calls provider/local inference adapters,
+supports streaming, timeouts, execution-level retries, transformations, and
+fallback plans. The intelligence core/router must not depend on it.
+
+**Acceptance criteria**
+
+- Gateway installs independently as an optional extra.
+- Streaming, cancellation, timeout, retry, transformation, and fallback tests
+  cover supported execution adapters.
+- Core/SDK/CLI/API/routing work with gateway dependencies absent.
+
+## M8 — Production readiness and full acceptance
+
+Verify supported Python versions, clean installation, packaging, security,
+credential lifecycle, concurrency/recovery, all public interfaces, provider
+contracts, API, routing, optional integrations, and gateway independently.
+Document unverified live providers and remaining limitations.
+
+**Acceptance criteria**
+
+- Full tests, Ruff/static checks, integration/E2E and supported-version matrix
+  pass.
+- Security/dependency review has no unresolved critical/high issues.
+- Installation and execution docs/examples work from a clean environment.
+- Every Definition of Done requirement is explicitly checked with evidence;
+  live provider behavior is not claimed from mocks.
+
+## Cross-cutting requirements
+
+- Preserve immutable observation history and rebuildable derived state.
+- SQLite is the default durable store; in-memory supports lightweight use and
+  tests; Redis remains optional for distributed coordination/state.
+- Credentials never enter quota databases.
+- Keep provider, framework, proxy, and gateway dependencies outside the domain
+  core and optional where appropriate.
+- Dashboard scraping remains deferred/experimental unless separately
+  approved.
