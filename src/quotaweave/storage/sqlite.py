@@ -3,9 +3,13 @@
 import hashlib
 import json
 import sqlite3
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import wraps
 from pathlib import Path
+from threading import RLock
+from typing import Any, TypeVar
 
 from quotaweave.domain.evidence import (
     Assessment,
@@ -22,6 +26,17 @@ from quotaweave.storage.contract import SaveDisposition, SaveResult
 from quotaweave.storage.memory import reconcile
 
 SCHEMA_VERSION = 2
+_R = TypeVar("_R")
+
+
+def _serialized(method: Callable[..., _R]) -> Callable[..., _R]:
+    """Serialize access to one SQLite connection across application threads."""
+    @wraps(method)
+    def wrapper(self: Any, *args: Any, **kwargs: Any) -> _R:
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
 
 
 def _timestamp(value: datetime | None) -> str | None:
@@ -77,15 +92,18 @@ class SQLiteStorage:
     def __init__(self, database: str | Path, *, read_only: bool = False) -> None:
         self.database = str(database)
         self.read_only = read_only
+        self._lock = RLock()
         if read_only:
             if self.database == ":memory:":
                 raise ValueError("read-only mode requires an existing file database")
             database_uri = f"{Path(self.database).resolve().as_uri()}?mode=ro"
             self._connection = sqlite3.connect(
-                database_uri, uri=True, isolation_level=None
+                database_uri, uri=True, isolation_level=None, check_same_thread=False
             )
         else:
-            self._connection = sqlite3.connect(self.database, isolation_level=None)
+            self._connection = sqlite3.connect(
+                self.database, isolation_level=None, check_same_thread=False
+            )
         self._connection.row_factory = sqlite3.Row
         self._connection.execute("PRAGMA foreign_keys = ON")
         try:
@@ -327,6 +345,7 @@ class SQLiteStorage:
                 )
         return bool(inserted)
 
+    @_serialized
     def save_evidence(self, evidence: Evidence) -> bool:
         """Persist immutable evidence; return false for an idempotent duplicate."""
         if self.read_only:
@@ -346,6 +365,7 @@ class SQLiteStorage:
             connection.execute("ROLLBACK")
             raise
 
+    @_serialized
     def list_evidence(self, provider: str, resource: str, scope_id: str) -> list[Evidence]:
         """List immutable evidence for an explicit normalized provider scope."""
         normalized_provider = provider.strip().casefold()
@@ -403,6 +423,7 @@ class SQLiteStorage:
             )
         return result
 
+    @_serialized
     def get_assessment(self, provider: str, resource: str, scope_id: str) -> Assessment | None:
         """Return the latest explicitly rebuilt assessment for one scope."""
         if not self._has_table("assessments"):
@@ -426,6 +447,7 @@ class SQLiteStorage:
             limited_at_or_below=row["limited_at_or_below"],
         )
 
+    @_serialized
     def list_assessments(self) -> list[Assessment]:
         """List all persisted scoped assessments in deterministic order."""
         if not self._has_table("assessments"):
@@ -448,6 +470,7 @@ class SQLiteStorage:
             for row in rows
         ]
 
+    @_serialized
     def rebuild_assessments(
         self,
         *,
@@ -513,6 +536,7 @@ class SQLiteStorage:
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)
         ).fetchone() is not None
 
+    @_serialized
     def save(self, status: QuotaStatus) -> SaveResult:
         if self.read_only:
             raise PermissionError("cannot save through read-only SQLite storage")
@@ -574,10 +598,12 @@ class SQLiteStorage:
             (provider.strip().casefold(), resource.strip().casefold()),
         ).fetchone()
 
+    @_serialized
     def get(self, provider: str, resource: str) -> QuotaStatus | None:
         row = self._resolved_row(provider, resource)
         return _from_row(row) if row else None
 
+    @_serialized
     def list_all(self) -> list[QuotaStatus]:
         rows = self._connection.execute(
             """SELECT o.* FROM resolved_statuses r
@@ -586,6 +612,7 @@ class SQLiteStorage:
         ).fetchall()
         return [_from_row(row) for row in rows]
 
+    @_serialized
     def list_observations(self, provider: str, resource: str) -> list[QuotaStatus]:
         rows = self._connection.execute(
             """SELECT * FROM observations WHERE provider = ? AND resource = ?
@@ -594,6 +621,7 @@ class SQLiteStorage:
         ).fetchall()
         return [_from_row(row) for row in rows]
 
+    @_serialized
     def get_resolution_reason(self, provider: str, resource: str) -> str | None:
         row = self._connection.execute(
             """SELECT resolution_reason FROM resolved_statuses
@@ -602,6 +630,7 @@ class SQLiteStorage:
         ).fetchone()
         return row["resolution_reason"] if row else None
 
+    @_serialized
     def rebuild(self) -> int:
         if self.read_only:
             raise PermissionError("cannot rebuild through read-only SQLite storage")
@@ -635,6 +664,7 @@ class SQLiteStorage:
             connection.execute("ROLLBACK")
             raise
 
+    @_serialized
     def close(self) -> None:
         """Close the underlying SQLite connection."""
         self._connection.close()

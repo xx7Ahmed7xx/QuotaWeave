@@ -248,6 +248,25 @@ def test_concurrent_connections_preserve_all_observations_and_latest_status(tmp_
         assert storage.get("p", "r") == observations[-1]
 
 
+def test_one_sqlite_connection_supports_serialized_cross_thread_access(tmp_path):
+    storage = SQLiteStorage(tmp_path / "shared-connection.db")
+    base = datetime(2025, 1, 1, tzinfo=UTC)
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        results = list(
+            executor.map(
+                lambda index: storage.save(
+                    status(used=index, observed_at=base + timedelta(seconds=index))
+                ),
+                range(12),
+            )
+        )
+
+    assert len(results) == 12
+    assert len(storage.list_observations("p", "r")) == 12
+    assert storage.get("p", "r").used == 11
+    storage.close()
+
+
 def test_scoped_evidence_persistence_duplicate_and_history(tmp_path):
     database = tmp_path / "evidence.db"
     evidence = Evidence(

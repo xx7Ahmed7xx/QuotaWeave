@@ -13,6 +13,7 @@ quotaweave --database .\quotas.sqlite3 check --config .\quotaweave-profiles.json
 quotaweave --database .\quotas.sqlite3 evidence --provider openai --resource model:gpt-example --scope project:proj_example
 quotaweave --database .\quotas.sqlite3 rebuild-assessments --max-age-seconds 600
 quotaweave --database .\quotas.sqlite3 assessment --provider openai --resource model:gpt-example --scope project:proj_example
+quotaweave --database .\quotas.sqlite3 serve --config .\quotaweave-profiles.json
 
 quotaweave profile add --config .\quotaweave-profiles.json --id openai-personal --provider openai
 quotaweave profile add --config .\quotaweave-profiles.json --id openai-work --provider openai --scope-type project --scope-id proj_example
@@ -46,3 +47,8 @@ printed.
 prints the latest persisted projection. `rebuild-assessments` writes a new
 projection using the supplied freshness age and limited threshold; new
 evidence invalidates the previous projection for its scope.
+
+`serve` starts the versioned local HTTP API over the same application services.
+It binds to loopback by default, rejects non-loopback addresses, and can read
+an optional bearer token from a specifically named environment variable. See
+[Local HTTP API](api.md) for endpoints, authentication, and lifecycle.

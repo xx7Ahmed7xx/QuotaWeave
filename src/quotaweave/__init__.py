@@ -1,5 +1,6 @@
 """QuotaWeave public package."""
 
+from quotaweave.api import LocalAPIServer
 from quotaweave.application import CheckRun, QuotaWeave
 from quotaweave.domain.evidence import Assessment, Evidence, Measurement
 from quotaweave.domain.models import QuotaStatus
@@ -14,6 +15,7 @@ __all__ = [
     "CheckRun",
     "Evidence",
     "InMemoryStorage",
+    "LocalAPIServer",
     "Measurement",
     "ProfileFile",
     "ProviderProfile",

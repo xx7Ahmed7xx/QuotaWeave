@@ -189,3 +189,23 @@
   environment. No live provider requests were made.
 - Compatibility evidence and platform/version limits are recorded in
   `docs/compatibility.md`. Wheel install was tested on Windows x64 only.
+
+## M4 — Local service and HTTP API (complete)
+
+- Added a standard-library `LocalAPIServer` over the shared application
+  service, API v1 health/profile/check/status/history/evidence/assessment
+  endpoints, JSON error contracts, 64 KiB body limit, and explicit lifecycle.
+- The server defaults to IPv4 loopback and rejects all non-loopback binds
+  because this built-in server does not provide TLS. Optional bearer auth is
+  supplied by the name of an environment variable, never a CLI token value.
+- Made `SQLiteStorage` serialize public operations across threads so threaded
+  API handlers cannot interleave operations on one connection; added a shared
+  connection concurrency test.
+- Initial API tests exposed the sandbox's loopback socket restriction and
+  inaccessible default pytest temp path. A dedicated `--basetemp` and the
+  authorized local-network test execution were used for contract tests.
+- Final verification: pytest 155 passed; Ruff passed; `pip check` found no
+  broken requirements; `git diff --check` passed. The full suite ran with an
+  explicit fresh pytest base directory and authorized loopback access. No
+  external provider request was made. No web framework or runtime dependency
+  was added.

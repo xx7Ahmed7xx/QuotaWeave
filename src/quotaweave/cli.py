@@ -3,6 +3,7 @@
 import argparse
 import getpass
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -10,6 +11,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from quotaweave.api import LocalAPIServer
 from quotaweave.application import ApplicationError, QuotaWeave
 from quotaweave.credentials import CredentialError, SystemCredentialStore
 from quotaweave.domain.evidence import Assessment, Evidence
@@ -116,6 +118,14 @@ def _parser() -> argparse.ArgumentParser:
     )
     rebuild_command.add_argument("--max-age-seconds", type=float, required=True)
     rebuild_command.add_argument("--limited-at-or-below", type=float, default=0.1)
+    serve_command = commands.add_parser("serve", help="run the local HTTP API")
+    serve_command.add_argument("--config", required=True, help="explicit profile JSON path")
+    serve_command.add_argument("--host", default="127.0.0.1")
+    serve_command.add_argument("--port", type=int, default=8765)
+    serve_command.add_argument(
+        "--token-env",
+        help="name of an environment variable containing a 32+ character bearer token",
+    )
     profile_commands = commands.add_parser("profile", help="manage non-secret provider profiles")
     profile_subcommands = profile_commands.add_subparsers(dest="profile_command", required=True)
     profile_add = profile_subcommands.add_parser("add", help="create a provider profile")
@@ -178,6 +188,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.database is None:
         print("quotaweave: --database is required for this command", file=sys.stderr)
         return 2
+    if args.command == "serve":
+        return _serve_command(args)
     try:
         if args.command in {"check", "rebuild-assessments"}:
             with SQLiteStorage(args.database) as storage:
@@ -238,6 +250,42 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print(json.dumps(records, indent=2, sort_keys=True))
     if args.command == "check" and records["state"] != "success":
+        return 2
+    return 0
+
+
+def _serve_command(args: argparse.Namespace) -> int:
+    token = None
+    if args.token_env is not None:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args.token_env):
+            print("quotaweave: invalid API token environment-variable name", file=sys.stderr)
+            return 2
+        token = os.environ.get(args.token_env)
+        if not token:
+            print("quotaweave: API token environment variable is not set", file=sys.stderr)
+            return 2
+    try:
+        with SQLiteStorage(args.database) as storage:
+            service = QuotaWeave(
+                storage=storage,
+                profile_file=ProfileFile(args.config),
+            )
+            server = LocalAPIServer(
+                service,
+                host=args.host,
+                port=args.port,
+                token=token,
+            )
+            host, port = server.address
+            print(json.dumps({"status": "serving", "host": host, "port": port}))
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                return 0
+            finally:
+                server.close()
+    except (OSError, sqlite3.Error, ValueError, RuntimeError, ApplicationError):
+        print("quotaweave: local API could not start", file=sys.stderr)
         return 2
     return 0
 

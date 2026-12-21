@@ -546,3 +546,33 @@ def test_evidence_and_assessment_cli_commands_use_scoped_service(tmp_path, capsy
     assessment = json.loads(capsys.readouterr().out)
     assert assessment["state"] == "available"
     assert assessment["max_age_seconds"] == 60
+
+
+def test_serve_requires_explicit_api_token_for_non_loopback_bind(tmp_path, capsys):
+    config_path = tmp_path / "profiles.json"
+    database = tmp_path / "api.sqlite3"
+    result = main(
+        [
+            "--database", str(database), "serve", "--config", str(config_path),
+            "--host", "0.0.0.0", "--port", "0",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert result == 2
+    assert "local API could not start" in captured.err
+    assert "token" not in captured.out
+
+
+def test_serve_requires_named_token_environment_variable(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("QUOTAWEAVE_TEST_API_TOKEN", raising=False)
+    database = tmp_path / "api.sqlite3"
+    result = main(
+        [
+            "--database", str(database), "serve", "--config", str(tmp_path / "profiles.json"),
+            "--token-env", "QUOTAWEAVE_TEST_API_TOKEN",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert result == 2
+    assert "environment variable is not set" in captured.err
+    assert not database.exists()

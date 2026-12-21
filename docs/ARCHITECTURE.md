@@ -9,12 +9,13 @@
 - `storage.sqlite.SQLiteStorage` provides durable history and resolved state using Python's standard-library `sqlite3`.
 - `adapters` defines the transport-independent provider contract and normalized outcomes. `OpenAIRateLimitAdapter` maps response headers into domain observations and has no HTTP or credential responsibilities.
 - `application.QuotaWeave` is the shared SDK/CLI facade for explicit profiles, credentials, provider checks, status, evidence, and assessments. The CLI uses read-only SQLite for inspection commands and writable SQLite only for check persistence and assessment rebuilds.
+- `api.LocalAPIServer` exposes versioned local JSON endpoints over the same application facade. It uses only the standard library and rejects non-loopback binds because it does not provide TLS. Optional bearer authentication protects local endpoints.
 - `profiles` stores versioned non-secret provider metadata in an explicitly selected JSON file.
 - `credentials.SystemCredentialStore` delegates secret storage to a strict allowlist of platform-native keyring backends; environment variables may be referenced for headless deployment injection.
 
 ## Target module boundaries
 
-The following are approved target boundaries; most modules are not implemented yet:
+The following module boundaries cover implemented services and approved future modules:
 
 - `domain`: provider-independent identities, scopes, evidence, measurements, observations, freshness, assessments, and route-plan values. No provider SDK, web framework, SQLite, proxy, or credential-store imports.
 - `application`: profile validation, credential references, collection/check services, assessment, and route-planning orchestration. Depend on ports/protocols, not concrete adapters.
@@ -91,12 +92,23 @@ source reports per-response metadata, not cumulative billing or usage.
 
 CLI status/evidence/assessment inspection commands open an existing compatible
 database read-only. `check` uses an explicit profile and writable SQLite
-storage; `rebuild-assessments` explicitly updates the derived projection.
+storage; `rebuild-assessments` explicitly updates the derived projection;
+`serve` runs the local API over those same services.
 Profile and credential commands use the shared application service and modify
 only the selected profile file/credential backend. Only an explicit `check`
 command calls a provider. The CLI does not automatically discover profiles,
 environment files, or credentials.
 
+## Local API boundary
+
+`LocalAPIServer` exposes `/api/v1` JSON operations for health, non-secret
+profiles, explicit checks, resolved statuses, history, scoped evidence, and
+assessments. It calls the shared `QuotaWeave` facade and returns typed provider
+check outcomes. The standard-library server accepts only IPv4 loopback binds;
+remote cleartext access is prohibited. A local bearer token can be supplied
+through a named environment reference. Requests are not logged, bodies are
+bounded to 64 KiB, and raw provider credentials never enter API payloads.
+
 ## Boundaries and limitations
 
-The current engine remains independent of SQLite. The SQLite connection is synchronous and intended for use by the creating thread. The v2 schema has profile/scope metadata but no profile foreign-key integration or scoped `QuotaStorage` status projection. Retention controls and resolution-event audit logs are absent. In-memory evidence history lasts only for the process lifetime. The local API, independent routing, proxy integrations, and optional gateway remain future milestones. Scope IDs are treated as opaque, trimmed values and preserve case; provider/resource identifiers are normalized case-insensitively. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.
+The current engine remains independent of SQLite. The SQLite connection is synchronous and serializes operations across threads with a reentrant lock; external processes still coordinate through SQLite transactions. The v2 schema has profile/scope metadata but no profile foreign-key integration or scoped `QuotaStorage` status projection. Retention controls and resolution-event audit logs are absent. In-memory evidence history lasts only for the process lifetime. Independent routing, proxy integrations, and the optional gateway remain future milestones. Scope IDs are treated as opaque, trimmed values and preserve case; provider/resource identifiers are normalized case-insensitively. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.

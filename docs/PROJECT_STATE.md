@@ -2,8 +2,8 @@
 
 ## Current branch and milestone
 
-The working branch is `main`. M0–M3 are complete. M3 is verified and ready for
-its milestone commit.
+The working branch is `main`. M0–M3 are committed and verified. M4 local HTTP
+service/API is complete and verified; its milestone commit is pending.
 
 ## Implemented and verified before current M2 work
 
@@ -53,5 +53,17 @@ was built using the unchanged declared requirements and installed into fresh
 environments outside the checkout. Full test suite, Ruff, SDK import, CLI,
 metadata, and dependency checks passed under Python 3.11.9, 3.12.10, and 3.13.5.
 No live provider request was made. See [compatibility.md](compatibility.md).
+
+## M4 — Local HTTP API complete
+
+`LocalAPIServer` wraps the SDK service with versioned JSON endpoints for
+health, profiles, provider checks, statuses, history, evidence, and
+assessments. It uses the standard library, rejects non-loopback binds because
+it has no TLS, and supports optional environment-referenced bearer auth for
+local access. `SQLiteStorage` serializes operations across API worker threads.
+Verification: `pytest -q` — 155 passed; Ruff clean; `pip check` clean; and
+`git diff --check` passed. API integration tests used a fresh explicit
+`--basetemp` and authorized loopback access. No external provider request was
+made. See [api.md](api.md).
 
 See [ROADMAP.md](ROADMAP.md) and [MIGRATION_ASSESSMENT.md](MIGRATION_ASSESSMENT.md).

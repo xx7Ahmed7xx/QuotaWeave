@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — M0–M3 are complete; the Python SDK and standalone CLI are available.
+Early prototype — M0–M4 are complete; the Python SDK, standalone CLI, and local HTTP API are available.
 
 ## Design principles
 
@@ -87,7 +87,10 @@ reported, including valid usage above the limit; `remaining` and `overage`
 report the non-negative portions separately. Timestamps require a usable UTC
 offset.
 
-Additional provider adapters, an API, routing, and persistence enhancements such as optional Redis support are planned for later phases. A possible LiteLLM bridge is documented as a proposal in [docs/litellm-bridge.md](docs/litellm-bridge.md); it is not implemented.
+Additional provider adapters, routing, and persistence enhancements such as
+optional Redis support are planned for later phases. A possible LiteLLM
+bridge is documented as a proposal in [docs/litellm-bridge.md](docs/litellm-bridge.md);
+it is not implemented.
 
 ### Command line
 
@@ -111,6 +114,7 @@ endpoint returns configured limits, not live used/remaining quota.
 
 See the [Python compatibility and packaged-install matrix](docs/compatibility.md)
 for verified wheel installation results under Python 3.11, 3.12, and 3.13.
+The local HTTP API is documented in [docs/api.md](docs/api.md).
 
 ## License
 

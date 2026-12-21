@@ -86,3 +86,26 @@ Scope identifiers are trimmed but preserve case because provider-defined IDs
 may be case-sensitive. Evidence identity, storage queries, and assessment keys
 therefore distinguish `project:ABC` from `project:abc`. Callers must use the
 provider's canonical scope ID when reading an account or project.
+
+## D-018: Serialize shared SQLite connection access
+
+The local HTTP service runs concurrent request handlers over the same
+application and storage objects. `SQLiteStorage` therefore opens its
+connection for cross-thread use and guards each public operation with one
+reentrant lock. The lock covers complete read/write methods, including their
+explicit transactions, so API requests cannot interleave operations on a
+shared connection. SQLite remains synchronous; separate storage instances and
+external processes continue to rely on SQLite transaction locking.
+
+## D-019: Local HTTP API access policy
+
+Implement the local API with the Python standard library and the existing
+`QuotaWeave` application service. Binds are restricted to IPv4 loopback because
+the built-in server does not provide TLS; a bearer token does not make a
+cleartext remote bind safe. Local bearer authentication is optional; when
+configured, the token must be at least 32 non-whitespace ASCII characters and
+every endpoint requires constant-time comparison. The CLI accepts only the
+name of an environment variable holding the token. Profiles may expose
+credential references but never credential values. Request bodies are capped
+at 64 KiB and request data is not logged. Remote access requires a separately
+configured TLS proxy or secure tunnel outside this API server.

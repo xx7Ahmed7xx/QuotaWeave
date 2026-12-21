@@ -1,7 +1,7 @@
 # Approved roadmap
 
-All milestones are ordered by dependency. M0–M3 are complete; M4, the local
-service and HTTP API, is next. The current implementation is a
+All milestones are ordered by dependency. M0–M4 are complete; M5, the
+independent routing engine, is next. The current implementation is a
 foundation only; future scope below is approved by the product mandate, not a
 claim that it has shipped.
 
@@ -107,6 +107,10 @@ reuses application services and supports file/in-memory SQLite workflows.
 
 ## M4 — Local service and HTTP API
 
+**Status: complete.** A standard-library API wraps the shared application
+facade. API v1 contracts, loopback access, local optional authentication,
+error behavior, and threaded SQLite access are verified by tests.
+
 Provide an optional local service over the same application services. Define
 local authentication/access policy, bind defaults, API versioning, lifecycle,
 health, and error contracts. No second intelligence engine.
@@ -117,6 +121,9 @@ health, and error contracts. No second intelligence engine.
   states without requiring external provider access.
 - Service uses safe local defaults and does not expose credentials in payloads
   or logs.
+- Non-loopback binds are rejected because the built-in service has no TLS;
+  optional local bearer authentication uses an explicit environment reference.
+- SQLite operations used by concurrent handlers are serialized safely.
 - SDK/CLI and HTTP API produce consistent assessments from the same state.
 - Web framework dependencies are optional if they are not needed by the core.
 

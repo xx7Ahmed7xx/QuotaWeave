@@ -18,7 +18,13 @@ QuotaWeave is a provider-independent, Python-first AI quota, usage, capacity, av
 
 ## Current implementation
 
-The current implementation is an early library foundation: normalized quota model, source/confidence metadata, in-memory reconciliation, SQLite observation history and resolved statuses, a minimal engine, a transport-independent OpenAI response-header adapter, and CLI profile/credential management. Provider quota discovery, broader evidence/assessment model, local service/API, independent routing engine, proxy integration, and inference gateway are not implemented.
+The implemented foundation includes normalized quota and evidence models,
+deterministic reconciliation, immutable SQLite observation/evidence history,
+rebuildable assessments, explicit provider profiles and credential references,
+an OpenAI check adapter, the Python SDK, standalone CLI, and standard-library
+local HTTP API over those shared services. Independent
+routing, proxy integrations, and the optional inference gateway remain later
+roadmap milestones.
 
 ## Approved product scope
 
