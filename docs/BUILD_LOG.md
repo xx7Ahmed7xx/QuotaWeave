@@ -20,6 +20,31 @@
 - Verification: `pytest -q` — 66 passed; Ruff — all checks passed;
   `git diff --check` — passed. No product code or database migration was run.
 
+## M1 — Profiles and credential management
+
+- Added version-1 JSON provider profiles with provider/scope metadata and
+  credential references only. Profile writes are atomic; Unix file mode is
+  owner-only. Unknown schema fields and credential-looking settings are
+  rejected.
+- Added `SystemCredentialStore` via `keyring>=25.7,<26`, with a Linux
+  `secretstorage` dependency marker. It allows only Windows native Credential
+  Locker, macOS Keychain, and Linux SecretService backend module identities;
+  all other backends fail closed. Environment references support headless
+  deployment injection.
+- Added CLI profile add/list/remove and credential set/remove. Direct values
+  use a double hidden terminal prompt; explicit one-variable `.env` import
+  stores into the selected OS backend without modifying or printing the value.
+- No provider checks, key validation, profile discovery, SQLite changes, or
+  LiteLLM runtime integration are included in M1.
+- Full suite: 90 passed; Ruff clean; `pip check` clean. Editable installation
+  refreshed and installed CLI profile help ran. A temporary
+  profile plus environment-reference CLI smoke test succeeded.
+- Platform limitation: this Windows automation session selected the native
+  backend but a real write failed with WinError 1312 (no interactive logon
+  session). Store behavior is unit-tested with an isolated fake backend;
+  native credential write needs verification from an ordinary user session.
+  macOS and Linux native backends were not available for live tests.
+
 ## Phase 2C — Autonomous Development Foundation
 
 - Inspected Git state: branch `main`, baseline commit `fb02032`; Phase 2A/2B changes were uncommitted and preserved.

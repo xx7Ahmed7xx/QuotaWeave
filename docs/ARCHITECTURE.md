@@ -9,6 +9,8 @@
 - `storage.sqlite.SQLiteStorage` provides durable history and resolved state using Python's standard-library `sqlite3`.
 - `adapters` defines the transport-independent provider contract and normalized outcomes. `OpenAIRateLimitAdapter` maps response headers into domain observations and has no HTTP or credential responsibilities.
 - `cli` is a read-only inspection interface over SQLite. Its connection uses SQLite URI `mode=ro`, validates the existing schema, and cannot initialize or mutate a database.
+- `profiles` stores versioned non-secret provider metadata in an explicitly selected JSON file.
+- `credentials.SystemCredentialStore` delegates secret storage to a strict allowlist of platform-native keyring backends; environment variables may be referenced for headless deployment injection.
 
 ## Target module boundaries
 
@@ -55,7 +57,7 @@ Adapters consume provider data supplied by a caller and return `AdapterResult` o
 
 ## Command-line boundary
 
-The CLI provides `list`, `show`, and `history` commands that return JSON. It requires an existing compatible database and opens it read-only. It cannot create a database, migrate a schema, save observations, or rebuild resolved state.
+SQLite inspection commands `list`, `show`, and `history` return JSON and open an existing compatible database read-only. Profile commands add/list/remove non-secret profile metadata. Credential commands set/remove references, prompt without echo or import one selected variable into the OS keyring. The explicit environment-reference mode stores only a variable name. These M1 commands do not call providers or validate credentials.
 
 ## Boundaries and limitations
 

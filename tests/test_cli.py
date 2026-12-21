@@ -2,6 +2,9 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 
+import pytest
+
+import quotaweave.cli as cli
 from quotaweave.adapters import OpenAIRateLimitAdapter
 from quotaweave.cli import main
 from quotaweave.domain.models import ObservationSource, QuotaStatus
@@ -193,3 +196,246 @@ def test_read_only_storage_rejects_unsupported_schema_without_migration(tmp_path
         raise AssertionError("read-only storage accepted unsupported schema")
     with sqlite3.connect(database) as connection:
         assert tuple(connection.iterdump()) == state
+
+
+def test_profile_add_and_list_do_not_need_a_database(tmp_path, capsys):
+    config = tmp_path / "profiles.json"
+    assert main(
+        [
+            "profile",
+            "add",
+            "--config",
+            str(config),
+            "--id",
+            "openai-personal",
+            "--provider",
+            "OpenAI",
+            "--scope-type",
+            "project",
+            "--scope-id",
+            "project-alias",
+        ]
+    ) == 0
+    added = json.loads(capsys.readouterr().out)
+    assert added["provider"] == "openai"
+
+    assert main(["profile", "list", "--config", str(config)]) == 0
+    profiles = json.loads(capsys.readouterr().out)
+    assert profiles[0]["id"] == "openai-personal"
+
+
+def test_credential_environment_reference_is_saved_without_reading_value(tmp_path, capsys):
+    config = tmp_path / "profiles.json"
+    main(["profile", "add", "--config", str(config), "--id", "p", "--provider", "openai"])
+    capsys.readouterr()
+
+    assert main(
+        [
+            "credential",
+            "set",
+            "--config",
+            str(config),
+            "--profile",
+            "p",
+            "--environment",
+            "OPENAI_API_KEY",
+        ]
+    ) == 0
+    output = capsys.readouterr().out
+    assert "OPENAI_API_KEY" not in output
+    saved = config.read_text(encoding="utf-8")
+    assert "OPENAI_API_KEY" in saved
+    assert "sk-live-secret" not in saved
+
+
+def test_explicit_env_file_import_stores_secret_and_never_exports_it(tmp_path, monkeypatch, capsys):
+    config = tmp_path / "profiles.json"
+    source = tmp_path / ".env"
+    secret = "sk-test-secret-value"
+    source.write_text(f'OPENAI_API_KEY="{secret}"\n', encoding="utf-8")
+    original = source.read_bytes()
+    stored = {}
+
+    class FakeStore:
+        def set(self, profile_id, name, value):
+            stored[(profile_id, name)] = value
+
+        def get(self, profile_id, name):
+            return stored.get((profile_id, name))
+
+        def delete(self, profile_id, name):
+            stored.pop((profile_id, name), None)
+
+    monkeypatch.setattr(cli, "SystemCredentialStore", FakeStore)
+    main(["profile", "add", "--config", str(config), "--id", "p", "--provider", "openai"])
+    capsys.readouterr()
+
+    assert main(
+        [
+            "credential",
+            "set",
+            "--config",
+            str(config),
+            "--profile",
+            "p",
+            "--env-file",
+            str(source),
+            "--variable",
+            "OPENAI_API_KEY",
+        ]
+    ) == 0
+    output = capsys.readouterr().out
+    assert secret not in output
+    assert secret not in config.read_text(encoding="utf-8")
+    assert source.read_bytes() == original
+    assert stored[("p", "api_key")] == secret
+
+
+def test_hidden_prompt_credentials_are_confirmed_and_not_printed(tmp_path, monkeypatch, capsys):
+    config = tmp_path / "profiles.json"
+    secret = "dummy-hidden-test-value"
+    stored = {}
+
+    class FakeStore:
+        def set(self, profile_id, name, value):
+            stored[(profile_id, name)] = value
+
+        def get(self, profile_id, name):
+            return stored.get((profile_id, name))
+
+        def delete(self, profile_id, name):
+            stored.pop((profile_id, name), None)
+
+    monkeypatch.setattr(cli, "SystemCredentialStore", FakeStore)
+    monkeypatch.setattr(cli, "_read_hidden_credential", lambda: secret)
+    main(["profile", "add", "--config", str(config), "--id", "p", "--provider", "openai"])
+    capsys.readouterr()
+
+    assert main(
+        ["credential", "set", "--config", str(config), "--profile", "p"]
+    ) == 0
+    output = capsys.readouterr().out
+    assert secret not in output
+    assert secret not in config.read_text(encoding="utf-8")
+    assert stored[("p", "api_key")] == secret
+
+
+def test_hidden_credential_prompt_refuses_non_terminal(monkeypatch):
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
+    with pytest.raises(cli.ProfileConfigError, match="interactive terminal"):
+        cli._read_hidden_credential()
+
+
+def test_duplicate_or_malformed_env_file_assignment_is_rejected(tmp_path, monkeypatch, capsys):
+    config = tmp_path / "profiles.json"
+    source = tmp_path / "settings.env"
+    source.write_text(
+        "OPENAI_API_KEY=sk-test-first\nOPENAI_API_KEY=sk-test-second\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cli, "SystemCredentialStore", lambda: object())
+    main(["profile", "add", "--config", str(config), "--id", "p", "--provider", "openai"])
+    capsys.readouterr()
+
+    result = main(
+        [
+            "credential",
+            "set",
+            "--config",
+            str(config),
+            "--profile",
+            "p",
+            "--env-file",
+            str(source),
+            "--variable",
+            "OPENAI_API_KEY",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert result == 2
+    assert "sk-test-first" not in captured.err and "sk-test-second" not in captured.err
+
+
+def test_profile_remove_requires_explicit_credential_deletion(
+    tmp_path, monkeypatch, capsys
+):
+    config = tmp_path / "profiles.json"
+    stored = {("p", "api_key"): "dummy"}
+
+    class FakeStore:
+        def delete(self, profile_id, name):
+            stored.pop((profile_id, name), None)
+
+    monkeypatch.setattr(cli, "SystemCredentialStore", FakeStore)
+    main(["profile", "add", "--config", str(config), "--id", "p", "--provider", "openai"])
+    capsys.readouterr()
+    # Manually reference an existing test credential without exposing a value.
+    from quotaweave.profiles import CredentialReference, ProfileFile
+
+    profiles = ProfileFile(config).load()
+    profile = profiles.get("p")
+    assert profile is not None
+    ProfileFile(config).save(
+        profiles.put(
+            type(profile)(
+                profile.profile_id,
+                profile.provider,
+                {"api_key": CredentialReference("keyring", "api_key")},
+                profile.scope_type,
+                profile.scope_id,
+                profile.settings,
+            )
+        )
+    )
+
+    result = main(["profile", "remove", "--config", str(config), "--id", "p"])
+    captured = capsys.readouterr()
+    assert result == 2
+    assert "--delete-credentials" in captured.err
+    assert stored
+    assert ProfileFile(config).load().get("p") is not None
+
+    assert main(
+        ["profile", "remove", "--config", str(config), "--id", "p", "--delete-credentials"]
+    ) == 0
+    capsys.readouterr()
+    assert not stored
+    assert ProfileFile(config).load().profiles == ()
+
+
+def test_credential_remove_deletes_reference_and_secure_value(tmp_path, monkeypatch, capsys):
+    from quotaweave.profiles import CredentialReference, ProfileFile
+
+    config = tmp_path / "profiles.json"
+    stored = {("p", "api_key"): "dummy"}
+
+    class FakeStore:
+        def delete(self, profile_id, name):
+            stored.pop((profile_id, name), None)
+
+    monkeypatch.setattr(cli, "SystemCredentialStore", FakeStore)
+    main(["profile", "add", "--config", str(config), "--id", "p", "--provider", "openai"])
+    capsys.readouterr()
+    profile_file = ProfileFile(config)
+    profiles = profile_file.load()
+    profile = profiles.get("p")
+    assert profile is not None
+    profile_file.save(
+        profiles.put(
+            type(profile)(
+                profile.profile_id,
+                profile.provider,
+                {"api_key": CredentialReference("keyring", "api_key")},
+                profile.scope_type,
+                profile.scope_id,
+                profile.settings,
+            )
+        )
+    )
+
+    assert main(
+        ["credential", "remove", "--config", str(config), "--profile", "p"]
+    ) == 0
+    capsys.readouterr()
+    assert not stored
+    assert profile_file.load().get("p").credentials == {}

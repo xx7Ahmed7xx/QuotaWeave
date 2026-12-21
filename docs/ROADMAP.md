@@ -24,6 +24,8 @@ claim that it has shipped.
 
 ## M1 — Profiles and credential management
 
+**Status: complete.** Versioned non-secret profiles, explicit credential references/import, environment references, and fail-closed system-store integration are verified. Native store write verification remains limited on this automation host: Windows backend discovery succeeded but Credential Manager write failed because no interactive logon session exists; macOS and Linux native stores were not available here.
+
 Create versioned provider/account/deployment profile metadata and validation.
 Implement credential-store protocol, Windows Credential Manager, macOS
 Keychain, Linux Secret Service when available, and explicit environment or

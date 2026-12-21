@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — Phases 1 through 5.
+Early prototype — M0 and M1 complete; provider intelligence (M2) is next.
 
 ## Design principles
 
@@ -35,6 +35,7 @@ The initial prototype provides:
 - A SQLite backend with persistent observation history and resolved statuses.
 - A transport-independent OpenAI response-header adapter for request and token rate limits.
 - A read-only CLI for inspecting resolved statuses and SQLite observation history.
+- Versioned non-secret provider profiles and explicit credential references stored separately from quota data.
 - A minimal quota state engine with explicit save outcomes.
 
 ### Observation reconciliation
@@ -88,6 +89,9 @@ resolved statuses, `show --provider NAME --resource NAME` to inspect one, and
 `history --provider NAME --resource NAME` to view retained observations. The
 CLI opens an existing schema-version-1 database in SQLite read-only mode; it
 does not create, migrate, or update database files. See [CLI usage](docs/cli.md).
+
+M1 also adds profile and credential-management commands. They do not query
+providers yet; see [provider profiles](docs/profiles.md).
 
 ## License
 

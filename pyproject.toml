@@ -12,7 +12,10 @@ license = "Apache-2.0"
 authors = [
     { name = "QuotaWeave Contributors" }
 ]
-dependencies = []
+dependencies = [
+    "keyring>=25.7,<26",
+    "secretstorage>=3.3; sys_platform == 'linux'",
+]
 
 [project.scripts]
 quotaweave = "quotaweave.cli:main"
