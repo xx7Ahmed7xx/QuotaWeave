@@ -350,7 +350,7 @@ class SQLiteStorage:
         """List immutable evidence for an explicit normalized provider scope."""
         normalized_provider = provider.strip().casefold()
         normalized_resource = resource.strip().casefold()
-        normalized_scope = scope_id.strip().casefold()
+        normalized_scope = scope_id.strip()
         evidence_table = self._connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'evidence_records'"
         ).fetchone()
@@ -410,7 +410,7 @@ class SQLiteStorage:
         row = self._connection.execute(
             """SELECT * FROM assessments
                WHERE provider = ? AND resource = ? AND scope_id = ?""",
-            (provider.strip().casefold(), resource.strip().casefold(), scope_id.strip().casefold()),
+            (provider.strip().casefold(), resource.strip().casefold(), scope_id.strip()),
         ).fetchone()
         if row is None:
             return None

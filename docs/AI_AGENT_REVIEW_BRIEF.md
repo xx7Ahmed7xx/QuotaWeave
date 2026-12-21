@@ -37,8 +37,10 @@ recommendations, and speculation. Do not start implementation.
   Do not overwrite these changes.
 - Latest verification on Python 3.13.5: `pytest -q` — **66 passed**;
   `ruff check .` — **all checks passed**; `git diff --check` — passed.
-- Project declares Python `>=3.11`; Python 3.11 and 3.12 have not been tested
-  in the current environment.
+- Project declares Python `>=3.11`; subsequent M3 wheel-install verification
+  passed the full suite on Python 3.11.9, 3.12.10, and 3.13.5 (Windows x64).
+  See [the compatibility matrix](compatibility.md) for exact environments and
+  verification details.
 - No LiteLLM runtime dependency exists. No provider credentials or live
   provider requests were used in tests.
 

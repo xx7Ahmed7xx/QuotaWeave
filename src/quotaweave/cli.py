@@ -7,15 +7,14 @@ import re
 import sqlite3
 import sys
 from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from quotaweave.credentials import (
-    CredentialError,
-    SystemCredentialStore,
-)
+from quotaweave.application import ApplicationError, QuotaWeave
+from quotaweave.credentials import CredentialError, SystemCredentialStore
+from quotaweave.domain.evidence import Assessment, Evidence
 from quotaweave.domain.models import QuotaStatus
 from quotaweave.profiles import (
-    CredentialReference,
     ProfileConfigError,
     ProfileFile,
     ProviderProfile,
@@ -40,15 +39,57 @@ def _status_record(status: QuotaStatus) -> dict[str, object]:
     }
 
 
+def _evidence_record(evidence: Evidence) -> dict[str, object]:
+    return {
+        "id": evidence.identity,
+        "provider": evidence.provider,
+        "resource": evidence.resource,
+        "scope_id": evidence.scope_id,
+        "profile_id": evidence.profile_id,
+        "kind": evidence.kind.value,
+        "method": evidence.method.value,
+        "observed_at": evidence.observed_at.isoformat(),
+        "collected_at": evidence.collected_at.isoformat(),
+        "confidence": evidence.confidence,
+        "provenance": evidence.provenance,
+        "measurements": [
+            {
+                "name": item.name,
+                "kind": item.kind.value,
+                "unit": item.unit,
+                "value": str(item.value) if item.value is not None else None,
+                "window_seconds": item.window_seconds,
+                "reset_at": item.reset_at.isoformat() if item.reset_at else None,
+            }
+            for item in evidence.measurements
+        ],
+    }
+
+
+def _assessment_record(assessment: Assessment) -> dict[str, object]:
+    return {
+        "provider": assessment.provider,
+        "resource": assessment.resource,
+        "scope_id": assessment.scope_id,
+        "state": assessment.state.value,
+        "evidence_ids": list(assessment.evidence_ids),
+        "reason": assessment.reason,
+        "assessed_at": assessment.assessed_at.isoformat(),
+        "max_age_seconds": assessment.max_age.total_seconds()
+        if assessment.max_age is not None else None,
+        "limited_at_or_below": assessment.limited_at_or_below,
+    }
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="quotaweave",
-        description="Read resolved quota statuses and SQLite observation history.",
+        description="Inspect provider evidence and run explicit quota checks.",
     )
     parser.add_argument(
         "--database",
         "-d",
-        help="existing SQLite database path for list/show/history (opened read-only)",
+        help="SQLite path; inspection opens read-only, check/rebuild commands may write",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="list all resolved statuses")
@@ -59,6 +100,22 @@ def _parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name, help=help_text)
         command.add_argument("--provider", required=True)
         command.add_argument("--resource", required=True)
+    check_command = commands.add_parser("check", help="run a configured provider quota check")
+    check_command.add_argument("--config", required=True, help="explicit profile JSON path")
+    check_command.add_argument("--profile", required=True)
+    evidence_command = commands.add_parser("evidence", help="list scoped evidence history")
+    evidence_command.add_argument("--provider", required=True)
+    evidence_command.add_argument("--resource", required=True)
+    evidence_command.add_argument("--scope", required=True)
+    assessment_command = commands.add_parser("assessment", help="show a scoped assessment")
+    assessment_command.add_argument("--provider", required=True)
+    assessment_command.add_argument("--resource", required=True)
+    assessment_command.add_argument("--scope", required=True)
+    rebuild_command = commands.add_parser(
+        "rebuild-assessments", help="rebuild scoped assessments from evidence history"
+    )
+    rebuild_command.add_argument("--max-age-seconds", type=float, required=True)
+    rebuild_command.add_argument("--limited-at-or-below", type=float, default=0.1)
     profile_commands = commands.add_parser("profile", help="manage non-secret provider profiles")
     profile_subcommands = profile_commands.add_subparsers(dest="profile_command", required=True)
     profile_add = profile_subcommands.add_parser("add", help="create a provider profile")
@@ -112,7 +169,7 @@ def _add_config_argument(parser: argparse.ArgumentParser) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the read-only CLI and return a process exit code."""
+    """Run QuotaWeave commands through the shared application services."""
     args = _parser().parse_args(argv)
     if args.command == "profile":
         return _profile_command(args)
@@ -122,34 +179,79 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("quotaweave: --database is required for this command", file=sys.stderr)
         return 2
     try:
-        with SQLiteStorage(args.database, read_only=True) as storage:
-            if args.command == "list":
-                records = [_status_record(status) for status in storage.list_all()]
-            elif args.command == "show":
-                status = storage.get(args.provider, args.resource)
-                if status is None:
-                    print("quotaweave: status not found", file=sys.stderr)
-                    return 1
-                records = _status_record(status)
-            else:
-                records = [
-                    _status_record(status)
-                    for status in storage.list_observations(args.provider, args.resource)
-                ]
-    except (OSError, sqlite3.Error, ValueError, RuntimeError) as error:
+        if args.command in {"check", "rebuild-assessments"}:
+            with SQLiteStorage(args.database) as storage:
+                service = QuotaWeave(
+                    storage=storage,
+                    profile_file=ProfileFile(args.config) if args.command == "check" else None,
+                )
+                if args.command == "check":
+                    run = service.check_profile(args.profile)
+                    records = {
+                        "profile": run.profile_id,
+                        "provider": run.result.provider,
+                        "state": run.result.state.value,
+                        "reason": run.result.reason,
+                        "persisted_count": run.persisted_count,
+                        "evidence_ids": [item.identity for item in run.result.evidence],
+                    }
+                else:
+                    records = {
+                        "rebuilt": service.rebuild_assessments(
+                            now=datetime.now(UTC),
+                            max_age=timedelta(seconds=args.max_age_seconds),
+                            limited_at_or_below=args.limited_at_or_below,
+                        )
+                    }
+        else:
+            with SQLiteStorage(args.database, read_only=True) as storage:
+                service = QuotaWeave(storage=storage)
+                if args.command == "list":
+                    records = [_status_record(status) for status in service.list_statuses()]
+                elif args.command == "show":
+                    status = service.get_status(args.provider, args.resource)
+                    if status is None:
+                        print("quotaweave: status not found", file=sys.stderr)
+                        return 1
+                    records = _status_record(status)
+                elif args.command == "history":
+                    records = [
+                        _status_record(status)
+                        for status in service.history(args.provider, args.resource)
+                    ]
+                elif args.command == "evidence":
+                    records = [
+                        _evidence_record(item)
+                        for item in service.evidence(args.provider, args.resource, args.scope)
+                    ]
+                else:
+                    assessment = service.assessment(
+                        args.provider, args.resource, args.scope
+                    )
+                    if assessment is None:
+                        print("quotaweave: assessment not found", file=sys.stderr)
+                        return 1
+                    records = _assessment_record(assessment)
+    except (OSError, sqlite3.Error, ValueError, RuntimeError, ApplicationError) as error:
         print(f"quotaweave: {error}", file=sys.stderr)
         return 2
 
     print(json.dumps(records, indent=2, sort_keys=True))
+    if args.command == "check" and records["state"] != "success":
+        return 2
     return 0
 
 
 def _profile_command(args: argparse.Namespace) -> int:
     try:
         profile_file = ProfileFile(args.config)
-        config = profile_file.load()
+        service = QuotaWeave(profile_file=profile_file)
         if args.profile_command == "add":
-            if config.get(args.profile_id) is not None:
+            profile_exists = any(
+                item.profile_id == args.profile_id.casefold()
+                for item in service.list_profiles()
+            )
+            if profile_exists:
                 raise ProfileConfigError("profile id already exists")
             profile = ProviderProfile(
                 profile_id=args.profile_id,
@@ -157,37 +259,19 @@ def _profile_command(args: argparse.Namespace) -> int:
                 scope_type=args.scope_type,
                 scope_id=args.scope_id,
             )
-            profile_file.save(config.put(profile))
+            service.save_profile(profile)
             output: object = _profile_record(profile)
         elif args.profile_command == "list":
-            output = [_profile_record(profile) for profile in config.profiles]
+            output = [_profile_record(profile) for profile in service.list_profiles()]
         else:
-            profile = config.get(args.profile_id)
-            if profile is None:
-                raise ProfileConfigError("profile not found")
-            keyring_refs = [
-                reference.name
-                for reference in profile.credentials.values()
-                if reference.source == "keyring"
-            ]
-            if keyring_refs and not args.delete_credentials:
-                raise ProfileConfigError(
-                    "profile has keyring credentials; pass --delete-credentials to remove them"
-                )
-            if args.delete_credentials:
-                store = SystemCredentialStore() if keyring_refs else None
-            profile_file.save(config.remove(profile.profile_id))
-            if keyring_refs:
-                assert store is not None
-                try:
-                    for keyring_name in keyring_refs:
-                        store.delete(profile.profile_id, keyring_name)
-                except CredentialError as error:
-                    raise CredentialError(
-                        "profile removed, but secure credential cleanup may be incomplete"
-                    ) from error
+            profile = service.get_profile(args.profile_id)
+            if args.delete_credentials and any(
+                reference.source == "keyring" for reference in profile.credentials.values()
+            ):
+                service.credential_store = SystemCredentialStore()
+            service.remove_profile(args.profile_id, delete_credentials=args.delete_credentials)
             output = {"removed": profile.profile_id}
-    except (OSError, ProfileConfigError, CredentialError) as error:
+    except (OSError, ProfileConfigError, CredentialError, ApplicationError) as error:
         print(f"quotaweave: {error}", file=sys.stderr)
         return 2
     print(json.dumps(output, indent=2, sort_keys=True))
@@ -197,11 +281,8 @@ def _profile_command(args: argparse.Namespace) -> int:
 def _credential_command(args: argparse.Namespace) -> int:
     try:
         profile_file = ProfileFile(args.config)
-        config = profile_file.load()
-        profile = config.get(args.profile)
-        if profile is None:
-            raise ProfileConfigError("profile not found")
-        credentials = dict(profile.credentials)
+        service = QuotaWeave(profile_file=profile_file)
+        profile = service.get_profile(args.profile)
 
         if args.credential_command == "set":
             if args.variable is not None and args.env_file is None:
@@ -211,68 +292,34 @@ def _credential_command(args: argparse.Namespace) -> int:
             if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}", args.name):
                 raise ProfileConfigError("credential name must be a valid logical identifier")
             if args.environment:
-                reference = CredentialReference("environment", args.environment)
+                reference = service.configure_credential(
+                    profile.profile_id,
+                    args.name,
+                    environment_variable=args.environment,
+                )
             else:
-                reference = CredentialReference("keyring", args.name)
-                secret_store = SystemCredentialStore()
+                service.credential_store = SystemCredentialStore()
                 if args.env_file is not None:
                     value = _read_explicit_env_file(args.env_file, args.variable)
                 else:
                     value = _read_hidden_credential()
                 if not value:
                     raise ProfileConfigError("credential value cannot be empty")
-                previous = secret_store.get(profile.profile_id, args.name)
-                secret_store.set(profile.profile_id, args.name, value)
-            credentials[args.name] = reference
-            updated = ProviderProfile(
-                profile.profile_id,
-                profile.provider,
-                credentials,
-                profile.scope_type,
-                profile.scope_id,
-                profile.settings,
-            )
-            try:
-                profile_file.save(config.put(updated))
-            except ProfileConfigError:
-                if reference.source == "keyring":
-                    if previous is None:
-                        secret_store.delete(profile.profile_id, args.name)
-                    else:
-                        secret_store.set(profile.profile_id, args.name, previous)
-                raise
+                reference = service.configure_credential(
+                    profile.profile_id, args.name, value=value
+                )
             output: object = {
                 "profile": profile.profile_id,
                 "credential": args.name,
                 "source": reference.source,
             }
         else:
-            reference = credentials.pop(args.name, None)
-            if reference is None:
-                raise ProfileConfigError("credential reference not found")
-            secret_store = (
-                SystemCredentialStore() if reference.source == "keyring" else None
-            )
-            updated = ProviderProfile(
-                profile.profile_id,
-                profile.provider,
-                credentials,
-                profile.scope_type,
-                profile.scope_id,
-                profile.settings,
-            )
-            profile_file.save(config.put(updated))
-            if reference.source == "keyring":
-                try:
-                    assert secret_store is not None
-                    secret_store.delete(profile.profile_id, reference.name)
-                except CredentialError as error:
-                    raise CredentialError(
-                        "credential reference removed, but secure credential cleanup "
-                        "may be incomplete"
-                    ) from error
+            reference = profile.credentials.get(args.name)
+            if reference is not None and reference.source == "keyring":
+                service.credential_store = SystemCredentialStore()
+            service.remove_credential(profile.profile_id, args.name)
             output = {"profile": profile.profile_id, "credential_removed": args.name}
-    except (OSError, ProfileConfigError, CredentialError) as error:
+    except (OSError, ProfileConfigError, CredentialError, ApplicationError) as error:
         print(f"quotaweave: {error}", file=sys.stderr)
         return 2
     except (EOFError, KeyboardInterrupt):

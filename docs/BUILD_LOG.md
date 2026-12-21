@@ -136,3 +136,56 @@
 - M2 acceptance is complete. Profile-driven SDK orchestration is M3 scope;
   Anthropic is documented but has no adapter, and unsupported provider
   surfaces remain explicit in the capability matrix.
+
+## M3 — Python SDK and standalone CLI (in progress)
+
+- Added `QuotaWeave` as a shared application facade for explicit profile and
+  credential-reference management, provider checks, legacy status operations,
+  scoped evidence/history, and assessment rebuilds.
+- Added active OpenAI check orchestration from a project profile's
+  `admin_api_key` reference. Successful evidence is persisted; missing
+  credentials and unsupported providers return typed safe outcomes.
+- Extended `InMemoryStorage` to retain scoped evidence and rebuild assessments.
+- Routed existing CLI status/profile/credential operations through the service
+  and added `check`, `evidence`, `assessment`, and `rebuild-assessments`.
+- Added SDK and updated CLI/profile documentation. M3 tests currently pass
+  along with the full suite; final clean-install and interface acceptance
+  verification remains pending.
+- Current verification: pytest 145 passed, Ruff clean, diff check passed,
+  dependency check clean, public SDK import succeeded, and the installed
+  editable CLI help lists all new commands. No live provider request was made.
+- Follow-up: preserved case in opaque scope identifiers while continuing to
+  normalize provider/resource identifiers, documented as D-017, and added
+  SQLite/in-memory isolation tests for case-distinct scopes. Updated stale
+  roadmap and architecture descriptions. Final pytest: 147 passed; Ruff and
+  `git diff --check` passed. `pip check` was clean; SDK import and CLI help
+  succeeded. A fresh wheel/install attempt in a temporary directory was
+  blocked because outbound PyPI access is unavailable. Follow-up local
+  inspection found setuptools 80.9.0 in global Python 3.13.5 and 82.0.1 in
+  pgAdmin Python 3.13.12, but no standalone `wheel` distribution in those or
+  the project venv; the pgAdmin interpreter exposes only setuptools' vendored
+  wheel module. No compatible wheel package was found in the inspected pip
+  cache or common local wheelhouses. That blocker was resolved in final M3
+  verification below; no build requirement was changed.
+
+## M3 — Python SDK and standalone CLI (complete)
+
+- Built `quotaweave-0.1.0-py3-none-any.whl` in a fresh Python 3.13.5 build
+  environment using the unchanged `setuptools>=68` and `wheel` requirements;
+  installed setuptools 84.2.1 and wheel 0.48.0 from official PyPI. The wheel
+  SHA-256 is recorded in `docs/compatibility.md`.
+- Downloaded official Python 3.11.9 and 3.12.10 Windows x64 artifacts from
+  python.org. The signed installers could not initialize the missing Windows
+  shell-folder mapping in this automation session, so the complete official
+  release ZIP distributions were extracted under the temporary verification
+  root. No existing Python installation, PATH, or launcher was changed.
+- Installed the built wheel in separate fresh isolated environments for
+  Python 3.11.9, 3.12.10, and 3.13.5. In every environment, the full suite
+  passed (147 tests), SDK import resolved from the venv `site-packages`, the
+  installed CLI help passed, package metadata was present, `pip check` found
+  no broken requirements, and Ruff passed.
+- The default pytest temp location returned `WinError 5`; the full suite was
+  rerun without deselection using a fresh explicit `--basetemp` per
+  environment. No live provider requests were made.
+- Compatibility evidence and platform/version limits are recorded in
+  `docs/compatibility.md`. Wheel install was tested on Windows x64 only.

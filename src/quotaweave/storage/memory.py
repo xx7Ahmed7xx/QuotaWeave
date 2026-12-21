@@ -1,7 +1,8 @@
 """In-memory quota storage."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
+from quotaweave.domain.evidence import Assessment, Evidence, assess_evidence
 from quotaweave.domain.models import ObservationSource, QuotaStatus
 from quotaweave.storage.contract import SaveDisposition, SaveResult
 
@@ -68,6 +69,8 @@ class InMemoryStorage:
 
     def __init__(self) -> None:
         self._items: dict[tuple[str, str], QuotaStatus] = {}
+        self._evidence: dict[str, Evidence] = {}
+        self._assessments: dict[tuple[str, str, str], Assessment] = {}
 
     def save(self, status: QuotaStatus) -> SaveResult:
         key = (status.provider, status.resource)
@@ -84,3 +87,65 @@ class InMemoryStorage:
 
     def clear(self) -> None:
         self._items.clear()
+        self._evidence.clear()
+        self._assessments.clear()
+
+    def save_evidence(self, evidence: Evidence) -> bool:
+        """Retain rich evidence idempotently in memory."""
+        if evidence.identity in self._evidence:
+            return False
+        self._evidence[evidence.identity] = evidence
+        self._assessments.pop((evidence.provider, evidence.resource, evidence.scope_id), None)
+        return True
+
+    def list_evidence(self, provider: str, resource: str, scope_id: str) -> list[Evidence]:
+        """List evidence for one explicit normalized scope."""
+        key = (
+            provider.strip().casefold(),
+            resource.strip().casefold(),
+            scope_id.strip(),
+        )
+        return sorted(
+            (
+                item
+                for item in self._evidence.values()
+                if (item.provider, item.resource, item.scope_id) == key
+            ),
+            key=lambda item: (item.collected_at, item.identity),
+        )
+
+    def rebuild_assessments(
+        self,
+        *,
+        now: datetime,
+        max_age: timedelta,
+        limited_at_or_below: float = 0.1,
+    ) -> int:
+        """Rebuild all scoped assessments from retained evidence."""
+        groups = {
+            (item.provider, item.resource, item.scope_id) for item in self._evidence.values()
+        }
+        rebuilt = {
+            key: assess_evidence(
+                self.list_evidence(*key),
+                now=now,
+                max_age=max_age,
+                limited_at_or_below=limited_at_or_below,
+            )
+            for key in groups
+        }
+        self._assessments = rebuilt
+        return len(rebuilt)
+
+    def get_assessment(self, provider: str, resource: str, scope_id: str) -> Assessment | None:
+        """Return the rebuilt scoped assessment, if current."""
+        key = (
+            provider.strip().casefold(),
+            resource.strip().casefold(),
+            scope_id.strip(),
+        )
+        return self._assessments.get(key)
+
+    def list_assessments(self) -> list[Assessment]:
+        """List rebuilt assessments in deterministic order."""
+        return [self._assessments[key] for key in sorted(self._assessments)]

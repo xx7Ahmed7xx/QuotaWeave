@@ -271,6 +271,28 @@ def test_scoped_evidence_persistence_duplicate_and_history(tmp_path):
         assert reopened.list_evidence("openai", "model:gpt-test", "project:one") == [evidence]
 
 
+def test_scope_identifiers_preserve_case_for_distinct_provider_scopes(tmp_path):
+    storage = SQLiteStorage(tmp_path / "scope-case.db")
+    base = dict(
+        provider="p",
+        resource="r",
+        kind=EvidenceKind.PROVIDER_REPORTED,
+        method=CollectionMethod.ACTIVE_API,
+        observed_at=datetime(2025, 1, 1, tzinfo=UTC),
+        collected_at=datetime(2025, 1, 1, tzinfo=UTC),
+        confidence=1,
+    )
+    upper = Evidence(**base, scope_id="project:ABC")
+    lower = Evidence(**base, scope_id="project:abc")
+
+    assert upper.identity != lower.identity
+    assert storage.save_evidence(upper)
+    assert storage.save_evidence(lower)
+    assert storage.list_evidence("P", "R", "project:ABC") == [upper]
+    assert storage.list_evidence("p", "r", "project:abc") == [lower]
+    storage.close()
+
+
 def test_evidence_conflicts_and_multiple_scopes_are_retained(tmp_path):
     storage = SQLiteStorage(tmp_path / "evidence.db")
     base = dict(

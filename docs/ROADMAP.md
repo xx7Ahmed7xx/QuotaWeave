@@ -1,7 +1,7 @@
 # Approved roadmap
 
-All milestones are ordered by dependency. M0 is the current documentation and
-architecture reconciliation. M1 follows M0. The current implementation is a
+All milestones are ordered by dependency. M0–M3 are complete; M4, the local
+service and HTTP API, is next. The current implementation is a
 foundation only; future scope below is approved by the product mandate, not a
 claim that it has shipped.
 
@@ -82,6 +82,13 @@ matrix; start with integrations having a documented source and test contract.
 
 ## M3 — Python SDK and standalone CLI (first usable release)
 
+**Status: complete.** The shared `QuotaWeave` application facade, profile-backed
+OpenAI project checks, scoped evidence/assessment access, in-memory rich
+storage, and CLI `check`/`evidence`/`assessment`/rebuild commands are
+implemented. The built wheel was installed and tested in fresh environments
+outside the checkout under Python 3.11.9, 3.12.10, and 3.13.5. See the
+[compatibility matrix](compatibility.md).
+
 Expose stable public services for profiles, checks, observations, assessments,
 history, and credential references. Provide user workflows to configure
 profiles, run checks, view source/freshness, and inspect history. The CLI
@@ -95,6 +102,8 @@ reuses application services and supports file/in-memory SQLite workflows.
 - Install, import, profile, check, status, error, and read-only/history paths
   are documented and tested in a clean environment.
 - No credential value is printed; sensitive error cases are redacted.
+- Wheel metadata and declared runtime dependencies install and validate in
+  fresh environments across the supported Python versions.
 
 ## M4 — Local service and HTTP API
 

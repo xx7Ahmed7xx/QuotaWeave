@@ -38,7 +38,7 @@ def test_evidence_normalizes_identifiers_and_keeps_partial_measurements():
     value = make_evidence(measurements=(Measurement("tokens", MeasurementKind.LIMIT, "tokens"),))
     assert value.provider == "openai"
     assert value.resource == "model:gpt-test"
-    assert value.scope_id == "project:abc"
+    assert value.scope_id == "Project:abc"
     assert value.measurements[0].value is None
 
 
@@ -102,7 +102,7 @@ def test_assessment_requires_explanation_and_normalizes_key():
         "no current evidence", datetime(2025, 1, 1, tzinfo=UTC),
     )
     assert (value.provider, value.resource, value.scope_id) == (
-        "openai", "model:x", "project:1"
+        "openai", "model:x", "Project:1"
     )
     with pytest.raises(ValueError, match="reason"):
         Assessment(

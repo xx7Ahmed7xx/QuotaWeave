@@ -2,9 +2,8 @@
 
 ## Current branch and milestone
 
-The working branch is `main`. M0 and M1 are committed. M2 provider intelligence
-is implemented and verified; its changes are currently uncommitted and pending
-the milestone commit. M3 SDK and standalone CLI is next.
+The working branch is `main`. M0–M3 are complete. M3 is verified and ready for
+its milestone commit.
 
 ## Implemented and verified before current M2 work
 
@@ -43,9 +42,16 @@ Provider tests use fake transports; no live provider call was made. Migration
 coverage includes v1 preservation/idempotency, explicit scopes, reopen,
 rollback, assessment rebuild rollback, and read-only compatibility.
 
-## Next
+## M3 — Python SDK and CLI complete
 
-M3 will expose profile-backed checks, evidence/history, and assessments through
-stable Python services and CLI commands. The current active client still
-requires an explicit credential argument until that orchestration is added.
+`QuotaWeave` is the shared SDK/CLI application service. It resolves explicit
+profile credential references, runs the OpenAI active check, persists evidence,
+and exposes status/history/evidence/assessment operations. CLI commands now
+include `check`, `evidence`, `assessment`, and `rebuild-assessments`; core
+status/profile/credential commands are routed through the service. The wheel
+was built using the unchanged declared requirements and installed into fresh
+environments outside the checkout. Full test suite, Ruff, SDK import, CLI,
+metadata, and dependency checks passed under Python 3.11.9, 3.12.10, and 3.13.5.
+No live provider request was made. See [compatibility.md](compatibility.md).
+
 See [ROADMAP.md](ROADMAP.md) and [MIGRATION_ASSESSMENT.md](MIGRATION_ASSESSMENT.md).

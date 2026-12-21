@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — M0, M1, and M2 provider intelligence are complete; M3 SDK and CLI work is next.
+Early prototype — M0–M3 are complete; the Python SDK and standalone CLI are available.
 
 ## Design principles
 
@@ -103,6 +103,14 @@ providers yet; see [provider profiles](docs/profiles.md).
 See the [provider capability matrix](docs/provider-capabilities.md) for the
 distinction between implemented parsers, documented but unsupported endpoints,
 and evidence that is not live remaining quota.
+
+The current first-use workflows are documented in the
+[Python SDK guide](docs/sdk.md) and [CLI guide](docs/cli.md). An OpenAI check
+requires an explicit project profile and organization admin credential; the
+endpoint returns configured limits, not live used/remaining quota.
+
+See the [Python compatibility and packaged-install matrix](docs/compatibility.md)
+for verified wheel installation results under Python 3.11, 3.12, and 3.13.
 
 ## License
 

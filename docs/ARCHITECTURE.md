@@ -5,10 +5,10 @@
 - `domain.models.QuotaStatus` is the provider-independent immutable status value. Provider/resource identifiers are stripped and case-folded; source, confidence, values, unit, and aware timestamps are validated.
 - `core.engine.QuotaEngine` depends on the `QuotaStorage` protocol and defaults to `InMemoryStorage` only when no backend is supplied.
 - `storage.contract` defines the resolved-status contract, save outcomes, and the optional observation-history protocol.
-- `storage.memory.InMemoryStorage` is the simple reference for current-status reconciliation.
+- `storage.memory.InMemoryStorage` is the reference for resolved-status reconciliation and also supports scoped evidence and assessment storage for SDK use.
 - `storage.sqlite.SQLiteStorage` provides durable history and resolved state using Python's standard-library `sqlite3`.
 - `adapters` defines the transport-independent provider contract and normalized outcomes. `OpenAIRateLimitAdapter` maps response headers into domain observations and has no HTTP or credential responsibilities.
-- `cli` is a read-only inspection interface over SQLite. Its connection uses SQLite URI `mode=ro`, validates the existing schema, and cannot initialize or mutate a database.
+- `application.QuotaWeave` is the shared SDK/CLI facade for explicit profiles, credentials, provider checks, status, evidence, and assessments. The CLI uses read-only SQLite for inspection commands and writable SQLite only for check persistence and assessment rebuilds.
 - `profiles` stores versioned non-secret provider metadata in an explicitly selected JSON file.
 - `credentials.SystemCredentialStore` delegates secret storage to a strict allowlist of platform-native keyring backends; environment variables may be referenced for headless deployment injection.
 
@@ -75,7 +75,13 @@ Persisted scoped assessment rows are rebuildable from evidence history.
 
 ## Provider adapter boundary
 
-Adapters consume provider data supplied by a caller and return `AdapterResult` observations or a typed `AdapterError`. The first adapter parses OpenAI response rate-limit headers for requests, tokens, and project-scoped tokens. Reset values are durations relative to the supplied aware observation time. It does not make requests, retry, log headers, or handle credentials. OpenAI documents these headers as per-response rate-limit metadata; they do not represent cumulative billing or usage.
+The passive `OpenAIRateLimitAdapter` consumes caller-supplied response headers
+and returns legacy `QuotaStatus` values. `OpenAIResponseEvidenceAdapter` maps
+those same headers into scoped rich evidence. The separate
+`OpenAIProjectRateLimitClient` performs an explicit bounded admin GET using a
+caller-supplied credential, then calls the pure response parser. Published
+policy input is caller-supplied and performs no scraping. The response-header
+source reports per-response metadata, not cumulative billing or usage.
 
 ## Proposed LiteLLM bridge
 
@@ -83,8 +89,14 @@ Adapters consume provider data supplied by a caller and return `AdapterResult` o
 
 ## Command-line boundary
 
-SQLite inspection commands `list`, `show`, and `history` return JSON and open an existing compatible database read-only. Profile commands add/list/remove non-secret profile metadata. Credential commands set/remove references, prompt without echo or import one selected variable into the OS keyring. The explicit environment-reference mode stores only a variable name. These M1 commands do not call providers or validate credentials.
+CLI status/evidence/assessment inspection commands open an existing compatible
+database read-only. `check` uses an explicit profile and writable SQLite
+storage; `rebuild-assessments` explicitly updates the derived projection.
+Profile and credential commands use the shared application service and modify
+only the selected profile file/credential backend. Only an explicit `check`
+command calls a provider. The CLI does not automatically discover profiles,
+environment files, or credentials.
 
 ## Boundaries and limitations
 
-The current engine remains independent of SQLite. The SQLite connection is synchronous and intended for use by the creating thread. The v2 schema has profile/scope metadata but no profile foreign-key integration or scoped `QuotaStorage` status projection. Retention controls and resolution-event audit logs are absent. In-memory storage does not keep evidence history. The local API, independent routing, proxy integrations, and optional gateway remain future milestones. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.
+The current engine remains independent of SQLite. The SQLite connection is synchronous and intended for use by the creating thread. The v2 schema has profile/scope metadata but no profile foreign-key integration or scoped `QuotaStorage` status projection. Retention controls and resolution-event audit logs are absent. In-memory evidence history lasts only for the process lifetime. The local API, independent routing, proxy integrations, and optional gateway remain future milestones. Scope IDs are treated as opaque, trimmed values and preserve case; provider/resource identifiers are normalized case-insensitively. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.

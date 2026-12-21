@@ -78,3 +78,11 @@ assesses as unknown. When limit and used are both present, assessment may
 derive a non-negative remaining value for interpretation without changing the
 immutable measurements. This initial policy is deterministic and does not
 claim reservations or guarantee future availability.
+
+## D-017: Scope identifiers are opaque
+
+Provider and resource identifiers are normalized by trimming and case-folding.
+Scope identifiers are trimmed but preserve case because provider-defined IDs
+may be case-sensitive. Evidence identity, storage queries, and assessment keys
+therefore distinguish `project:ABC` from `project:abc`. Callers must use the
+provider's canonical scope ID when reading an account or project.

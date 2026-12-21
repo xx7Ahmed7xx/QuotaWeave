@@ -5,9 +5,19 @@ from datetime import UTC, datetime
 import pytest
 
 import quotaweave.cli as cli
-from quotaweave.adapters import OpenAIRateLimitAdapter
+from quotaweave.adapters import OpenAIProjectRateLimitClient, OpenAIRateLimitAdapter
+from quotaweave.adapters.http import JsonHttpResponse
+from quotaweave.application import QuotaWeave as ApplicationService
 from quotaweave.cli import main
+from quotaweave.domain.evidence import (
+    CollectionMethod,
+    Evidence,
+    EvidenceKind,
+    Measurement,
+    MeasurementKind,
+)
 from quotaweave.domain.models import ObservationSource, QuotaStatus
+from quotaweave.profiles import CredentialReference, ProfileConfig, ProfileFile, ProviderProfile
 from quotaweave.storage.sqlite import SQLiteStorage
 
 
@@ -439,3 +449,100 @@ def test_credential_remove_deletes_reference_and_secure_value(tmp_path, monkeypa
     capsys.readouterr()
     assert not stored
     assert profile_file.load().get("p").credentials == {}
+
+
+def test_check_command_uses_application_service_and_never_prints_credentials(
+    tmp_path, monkeypatch, capsys
+):
+    config_path = tmp_path / "profiles.json"
+    database = tmp_path / "check.sqlite3"
+    secret = "cli-admin-credential-sentinel"
+    profile = ProviderProfile(
+        "p",
+        "openai",
+        {"admin_api_key": CredentialReference("environment", "OPENAI_ADMIN_KEY")},
+        "project",
+        "project-test",
+    )
+    ProfileFile(config_path).save(ProfileConfig((profile,)))
+    monkeypatch.setenv("OPENAI_ADMIN_KEY", secret)
+
+    class FakeTransport:
+        def get(self, url, *, headers, timeout):
+            assert headers["Authorization"] == f"Bearer {secret}"
+            return JsonHttpResponse(
+                200,
+                {},
+                b'{"data":[{"model":"gpt-test","max_requests_per_1_minute":60}]}',
+            )
+
+    client = OpenAIProjectRateLimitClient(transport=FakeTransport(), sleep=lambda _: None)
+    monkeypatch.setattr(
+        cli,
+        "QuotaWeave",
+        lambda **kwargs: ApplicationService(**kwargs, openai_client=client),
+    )
+    result = main(
+        [
+            "--database",
+            str(database),
+            "check",
+            "--config",
+            str(config_path),
+            "--profile",
+            "p",
+        ]
+    )
+    captured = capsys.readouterr()
+    assert result == 0
+    assert secret not in captured.out
+    assert secret not in captured.err
+    assert json.loads(captured.out)["persisted_count"] == 1
+    with SQLiteStorage(database, read_only=True) as storage:
+        assert len(
+            storage.list_evidence("openai", "model:gpt-test", "project:project-test")
+        ) == 1
+
+
+def test_evidence_and_assessment_cli_commands_use_scoped_service(tmp_path, capsys):
+    database = tmp_path / "scoped.sqlite3"
+    now = datetime.now(UTC)
+    evidence = Evidence(
+        provider="openai",
+        resource="model:gpt-test",
+        scope_id="project:proj-test",
+        kind=EvidenceKind.PROVIDER_REPORTED,
+        method=CollectionMethod.RESPONSE_HEADER,
+        observed_at=now,
+        collected_at=now,
+        confidence=1.0,
+        measurements=(
+            Measurement("limit", MeasurementKind.LIMIT, "requests", 100),
+            Measurement("used", MeasurementKind.USED, "requests", 50),
+        ),
+    )
+    with SQLiteStorage(database) as storage:
+        storage.save_evidence(evidence)
+
+    result = main(
+        [
+            "--database", str(database), "evidence", "--provider", "openai",
+            "--resource", "model:gpt-test", "--scope", "project:proj-test",
+        ]
+    )
+    assert result == 0
+    assert json.loads(capsys.readouterr().out)[0]["kind"] == "provider_reported"
+
+    assert main(
+        ["--database", str(database), "rebuild-assessments", "--max-age-seconds", "60"]
+    ) == 0
+    assert json.loads(capsys.readouterr().out)["rebuilt"] == 1
+    assert main(
+        [
+            "--database", str(database), "assessment", "--provider", "openai",
+            "--resource", "model:gpt-test", "--scope", "project:proj-test",
+        ]
+    ) == 0
+    assessment = json.loads(capsys.readouterr().out)
+    assert assessment["state"] == "available"
+    assert assessment["max_age_seconds"] == 60

@@ -104,11 +104,14 @@ class Evidence:
     provenance: str | None = None
 
     def __post_init__(self) -> None:
-        for field_name in ("provider", "resource", "scope_id"):
+        for field_name in ("provider", "resource"):
             value = getattr(self, field_name)
             if not value.strip():
                 raise ValueError(f"{field_name} cannot be empty")
             object.__setattr__(self, field_name, value.strip().casefold())
+        if not self.scope_id.strip():
+            raise ValueError("scope_id cannot be empty")
+        object.__setattr__(self, "scope_id", self.scope_id.strip())
         if self.profile_id is not None and not self.profile_id.strip():
             raise ValueError("profile_id cannot be empty when provided")
         if self.provenance and ("@" in self.provenance or "?" in self.provenance):
@@ -285,7 +288,7 @@ class Assessment:
             raise ValueError("assessment threshold must be between 0 and 1")
         object.__setattr__(self, "provider", self.provider.strip().casefold())
         object.__setattr__(self, "resource", self.resource.strip().casefold())
-        object.__setattr__(self, "scope_id", self.scope_id.strip().casefold())
+        object.__setattr__(self, "scope_id", self.scope_id.strip())
 
 
 def _validate_timestamp(value: datetime, name: str) -> None:
