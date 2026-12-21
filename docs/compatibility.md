@@ -60,10 +60,40 @@ part of the repository.
 
 The `gateway` extra was installed from official PyPI into an isolated Python
 3.13.5 Windows x64 environment. `httpx` 0.29.0 satisfied the declared
-`httpx>=0.27,<1` range. Nine gateway tests passed, including mock HTTP
+`httpx>=0.27,<1` range. Ten gateway tests passed, including mock HTTP
 completion/streaming, retry, fallback, timeout, cancellation, transformation,
 and credential redaction. The complete suite with the gateway extra passed
 (180 passed, eight LiteLLM tests skipped); Ruff and `pip check` passed. The
 core-only environment passed 170 tests and skipped nine optional tests (one
 gateway test module and eight LiteLLM cases). The gateway extra was not tested
 under Python 3.11/3.12 or Linux/macOS. No live inference request was made.
+
+## M8 installed-wheel acceptance matrix
+
+Built the M7 commit as `quotaweave-0.1.0-py3-none-any.whl` using Python 3.13.5,
+setuptools 84.2.1, and wheel 0.48.0. SHA-256:
+`a9d2dee660797885a022f56510fff72b12ce76daf3ee32a61ebc24d84d5cd89f`.
+Each fresh verification environment installed that wheel with `dev` and
+`gateway` extras from official PyPI. Tests ran from outside the checkout with
+pytest's `pythonpath` overridden to empty; a direct import assertion confirmed
+`quotaweave.__file__` resolved to each environment's `site-packages`.
+
+| Python | Full suite | Installed SDK import | Installed CLI help | Ruff | `pip check` |
+| --- | ---: | --- | --- | --- | --- |
+| 3.11.9 | 180 passed, 8 LiteLLM skipped | Passed | Passed | Passed | Clean |
+| 3.12.10 | 180 passed, 8 LiteLLM skipped | Passed | Passed | Passed | Clean |
+| 3.13.5 | 180 passed, 8 LiteLLM skipped | Passed | Passed | Passed | Clean |
+
+The optional LiteLLM contract tests were separately verified with LiteLLM
+1.114.2 on Python 3.13.5/Windows x64 (see M6 above); they remain skipped in
+the three gateway-wheel environments because the LiteLLM extra was not
+installed there. PyPI advisory scans found no known vulnerabilities in the
+resolved gateway/dev, LiteLLM, keyring, SecretStorage, and audited
+transitive-package sets. A broad scan also caught outdated `pip` versions in
+disposable test environments; those installers were upgraded to 26.3.1, after
+which the installed gateway environment scan reported no known vulnerabilities.
+Pip is not a QuotaWeave runtime dependency.
+
+These tests cover Windows x64 only. Native Keychain/Secret Service writes,
+Windows credential writes without an interactive logon session, Linux/macOS
+package behavior, and live provider/inference calls remain unverified.

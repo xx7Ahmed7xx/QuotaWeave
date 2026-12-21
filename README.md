@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — M0–M7 are complete; the Python SDK, standalone CLI, local HTTP API, independent route planner, optional LiteLLM routing plugin, and optional inference gateway are available.
+Early prototype — M0–M8 are complete; the Python SDK, standalone CLI, local HTTP API, independent route planner, optional LiteLLM routing plugin, and optional inference gateway are available.
 
 ## Design principles
 

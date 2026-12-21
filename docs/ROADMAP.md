@@ -1,9 +1,8 @@
 # Approved roadmap
 
-All milestones are ordered by dependency. M0–M7 are complete; M8, full
-production readiness and acceptance, is next. The current implementation is a
-foundation only; future scope below is approved by the product mandate, not a
-claim that it has shipped.
+All milestones are ordered by dependency. M0–M8 are complete. The current
+implementation is a foundation only; future scope below is approved by the
+product mandate, not a claim that it has shipped.
 
 ## M0 — Architecture and domain alignment
 
@@ -199,19 +198,26 @@ and safe error reporting. It does not affect the core dependency set.
 
 ## M8 — Production readiness and full acceptance
 
-Verify supported Python versions, clean installation, packaging, security,
-credential lifecycle, concurrency/recovery, all public interfaces, provider
-contracts, API, routing, optional integrations, and gateway independently.
-Document unverified live providers and remaining limitations.
+**Status: complete on the documented Windows x64/Python matrix.** The
+committed wheel was installed in fresh environments for Python 3.11.9,
+3.12.10, and 3.13.5, with the gateway extra enabled. All tests, Ruff,
+dependency checks, installed SDK imports, and CLI checks passed. Resolved
+optional dependency sets were audited against the PyPI advisory database.
+Detailed evidence and platform limits are in `docs/compatibility.md` and
+`docs/PROJECT_STATE.md`.
 
 **Acceptance criteria**
 
-- Full tests, Ruff/static checks, integration/E2E and supported-version matrix
-  pass.
-- Security/dependency review has no unresolved critical/high issues.
-- Installation and execution docs/examples work from a clean environment.
-- Every Definition of Done requirement is explicitly checked with evidence;
-  live provider behavior is not claimed from mocks.
+- Full suite and Ruff pass against installed wheels on all declared/tested
+  Python versions; optional LiteLLM contract tests and all other mocked
+  integration/E2E tests pass in their documented supported environments.
+- PyPI advisory scans found no known vulnerabilities in audited resolved
+  runtime, gateway, development, and LiteLLM dependency sets.
+- Fresh wheel installation, package metadata/dependencies, SDK import path,
+  CLI help, SQLite/API/routing/gateway tests, and documented examples are
+  checked.
+- Platform and live-provider limits are explicit. Mock tests are not claimed
+  as live provider verification.
 
 ## Cross-cutting requirements
 

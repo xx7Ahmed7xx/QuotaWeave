@@ -2,8 +2,8 @@
 
 ## Current branch and milestone
 
-The working branch is `main`. M0–M6 are committed and verified. M7 is
-implemented and verified in the current working tree.
+The working branch is `main`. M0–M8 are implemented, verified, and committed.
+The latest milestone commit is recorded in the build log.
 
 ## Implemented and verified before current M2 work
 
@@ -110,3 +110,47 @@ extra was absent; Ruff and `pip check` passed. Core-only `.venv` suite passed
 gateway run caught an early-stream fallback condition; it was fixed and the
 final rerun passed. All HTTP requests used httpx mock transports; live
 inference is unverified. See [gateway.md](gateway.md).
+
+## M8 — Production readiness and acceptance complete
+
+Built `quotaweave-0.1.0-py3-none-any.whl` from the committed source
+(SHA-256 `a9d2dee660797885a022f56510fff72b12ce76daf3ee32a61ebc24d84d5cd89f`).
+Installed the wheel plus `dev` and `gateway` extras in fresh isolated Python
+3.11.9, 3.12.10, and 3.13.5 Windows x64 environments. In each, the complete
+suite passed (180 passed, eight LiteLLM optional tests skipped), Ruff passed,
+`pip check` passed, installed SDK import resolved to that environment's
+`site-packages`, and the installed CLI help succeeded. The test runs were
+launched outside the checkout with pytest's source path disabled.
+
+PyPI advisory audits found no known vulnerabilities in resolved gateway/dev,
+LiteLLM, keyring, SecretStorage, or their audited dependencies. A first broad
+environment audit also flagged old `pip` installer versions in disposable
+verification environments; those isolated installers were updated to 26.3.1
+and the packaged environment audit then found no known vulnerabilities. This
+does not imply that pip is a QuotaWeave runtime dependency. Tests use mock
+provider/HTTP behavior; no live inference or provider quota request was made.
+Only Windows x64 was tested. Linux/macOS runtime behavior, native credential
+store writes (including Windows without an interactive logon session), and
+LiteLLM outside Python 3.13/Windows remain documented verification limits.
+See [compatibility.md](compatibility.md), [gateway.md](gateway.md), and the
+M8 build log.
+
+### Definition-of-done checklist
+
+- [x] SDK, CLI, local API, SQLite persistence/history, provider contracts and
+  OpenAI adapters, independent routing, optional LiteLLM plugin, and optional
+  OpenAI-compatible gateway are documented and tested.
+- [x] Full suites, SQLite recovery/concurrency, API, routing, gateway, and
+  mocked provider/integration contracts pass. Packaged Python 3.11–3.13
+  matrix, installed imports, CLI, Ruff, and dependency checks pass.
+- [x] Clean wheel installation and execution were verified outside the
+  checkout on Windows x64.
+- [x] Credential-handling, endpoint policy, safe-error, storage, and
+  dependency boundaries have been reviewed. Advisory scans found no known
+  vulnerabilities in audited project dependency sets; no known critical/high
+  defect remains open.
+- [x] Documentation records setup, usage, architecture, security boundaries,
+  test evidence, and remaining unsupported/unverified capabilities.
+- [x] Live providers/inference, non-Windows platforms, platform credential
+  store writes, and LiteLLM outside its tested environment are explicitly
+  listed as unverified limitations.
