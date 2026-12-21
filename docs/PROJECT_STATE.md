@@ -2,8 +2,8 @@
 
 ## Current branch and milestone
 
-The working branch is `main`. M0–M5 are committed and verified. M6 is
-implemented and verified; LiteLLM integration results are recorded below.
+The working branch is `main`. M0–M6 are committed and verified. M7 is
+implemented and verified in the current working tree.
 
 ## Implemented and verified before current M2 work
 
@@ -91,3 +91,22 @@ tests skipped. Ruff, `pip check`, and diff check passed. No provider request
 was sent.
 
 See [ROADMAP.md](ROADMAP.md) and [MIGRATION_ASSESSMENT.md](MIGRATION_ASSESSMENT.md).
+
+## M7 — Optional inference gateway (implementation complete; verification recorded)
+
+Added a separately installable `gateway` extra with an OpenAI-compatible
+async HTTP adapter and a plan-consuming execution layer. The adapter supports
+HTTPS remote endpoints and loopback-only HTTP, explicit in-memory caller
+credentials, bounded timeout/transport/429/5xx retries, and safe failure
+classification. The gateway applies optional transforms, follows ranked route
+fallbacks, supports byte streaming, and does not retry/splice after emitting
+stream output. It does not change core/SDK/CLI/API/routing/LiteLLM dependencies.
+
+Verification on Python 3.13.5/Windows x64 used an isolated
+`quotaweave[gateway]` environment from official PyPI: gateway tests passed
+(10); full suite passed (180) with eight LiteLLM tests skipped because that
+extra was absent; Ruff and `pip check` passed. Core-only `.venv` suite passed
+(170) with the gateway test module and eight LiteLLM tests skipped. The first
+gateway run caught an early-stream fallback condition; it was fixed and the
+final rerun passed. All HTTP requests used httpx mock transports; live
+inference is unverified. See [gateway.md](gateway.md).

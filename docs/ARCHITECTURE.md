@@ -30,7 +30,7 @@ The following module boundaries cover implemented services and approved future m
 - `integrations.litellm`: optional `litellm` extra adapter. The SDK routing plugin implements LiteLLM's async `run(RoutingContext) -> RoutingContext` interface. It does not enter LiteLLM's model execution or credentials.
 - `storage`: protocols plus in-memory and SQLite implementations. Credentials never enter quota storage. Redis is an optional implementation for distributed state/coordination.
 - `interfaces.sdk`, `interfaces.cli`, and `interfaces.api`: thin entrypoints over the same application services.
-- `gateway` (later optional extra): request execution, provider/local inference calls, streaming, timeouts, and execution retries. It consumes routing plans; routing never imports gateway.
+- `gateway`: a separate optional `httpx` extra that consumes route plans and executes OpenAI-compatible inference requests. It owns bounded retries, ordered fallback, transformations, and streaming cancellation. The domain, SDK, CLI, API, router, and LiteLLM plugin do not import it.
 
 The library and local service/API are first-class products and must share domain, application services, adapters, and storage protocols. Optional gateway or proxy dependencies must not be required to install/use the core, SDK, CLI, local API, or routing engine.
 
@@ -88,9 +88,12 @@ caller-supplied credential, then calls the pure response parser. Published
 policy input is caller-supplied and performs no scraping. The response-header
 source reports per-response metadata, not cumulative billing or usage.
 
-## Proposed LiteLLM bridge
+## LiteLLM routing integration
 
-`docs/litellm-bridge.md` records a future integration proposal, not current behavior. Its direction is for LiteLLM to own model requests while a bridge maps explicit provider profile/deployment metadata and credential references to quota scopes, feeds response metadata or supported active checks into QuotaWeave adapters, and exposes availability signals to LiteLLM candidate filtering/ranking. A versioned JSON profile is the proposed direction; secret values belong in an OS or deployment credential store, not JSON or SQLite. Use stable configured identifiers rather than raw-key identities; provider quota scope may be account-, project-, key-, or organization-wide. Exact schema, availability states, and LiteLLM integration point remain unresolved. Providers with no accessible quota signal must be represented as unsupported or unknown rather than reported as exact current quota.
+The implemented, optional SDK routing plugin and its tested version are
+documented in `docs/litellm-bridge.md`. LiteLLM owns inference requests and
+execution; the adapter applies only its documented candidate filter and
+publishes QuotaWeave rank and explanation signals.
 
 ## Command-line boundary
 
@@ -134,6 +137,21 @@ health checks, cooldowns, retries, and fallbacks remain responsible for
 execution. A later strategy adapter can consume the same provider-independent
 decision contract without changing the core. See `docs/litellm-bridge.md`.
 
+## Optional inference gateway
+
+`quotaweave.gateway` is a separate optional execution layer. Its initial
+`OpenAICompatibleAdapter` sends chat-completion requests to online HTTPS
+endpoints or HTTP loopback runtimes. Callers pass credentials directly to the
+adapter; they are held in memory for request authorization and are not saved
+to QuotaWeave storage. `QuotaWeaveGateway` consumes an existing M5 `RoutePlan`,
+uses its ranked candidates, applies caller transforms, retries classified
+transient errors within a configured bound, and falls back in route order.
+It does not discover providers, resolve credentials, create route plans, or
+reserve capacity. Stream retry/fallback is permitted only before the first
+output byte; after output begins, the gateway returns a safe failure rather
+than replaying or splicing another stream. Adapter clients created internally
+must be closed with `aclose()`; injected HTTP clients remain caller-owned.
+
 ## Boundaries and limitations
 
-The current engine remains independent of SQLite. The SQLite connection is synchronous and serializes operations across threads with a reentrant lock; external processes still coordinate through SQLite transactions. The v2 schema has profile/scope metadata but no profile foreign-key integration or scoped `QuotaStorage` status projection. Retention controls and resolution-event audit logs are absent. In-memory evidence history lasts only for the process lifetime. Additional proxy adapters and the optional gateway remain future milestones. Routing plans are advisory and do not reserve provider quota. Scope IDs are treated as opaque, trimmed values and preserve case; provider/resource identifiers are normalized case-insensitively. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.
+The current engine remains independent of SQLite. The SQLite connection is synchronous and serializes operations across threads with a reentrant lock; external processes still coordinate through SQLite transactions. The v2 schema has profile/scope metadata but no profile foreign-key integration or scoped `QuotaStorage` status projection. Retention controls and resolution-event audit logs are absent. In-memory evidence history lasts only for the process lifetime. Additional proxy and inference-provider adapters remain future work. The gateway supports only the OpenAI-compatible chat-completion shape; it has no live-provider verification, credential resolver, built-in rate-limit policy, or non-OpenAI protocol adapters. Routing plans are advisory and do not reserve provider quota. Scope IDs are treated as opaque, trimmed values and preserve case; provider/resource identifiers are normalized case-insensitively. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.

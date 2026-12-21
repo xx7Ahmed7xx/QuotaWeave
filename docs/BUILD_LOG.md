@@ -223,3 +223,11 @@
 - The plugin filters explicit quota exhaustion and configured hard constraints, publishes ranked candidate/evidence/scope/freshness explanations in `context.signals`, and leaves native LiteLLM selection, health/cooldown, request execution, retries, and fallbacks intact. Unknown, stale, failed, unsupported, and unmapped candidates remain. An all-exhausted pool fails open to native host policy. No inference request was sent.
 - Full suite with optional extra: 178 passed. Core-only suite: 170 passed, eight optional tests skipped. Ruff passed in both environments; `pip check` and `git diff --check` passed. Optional LiteLLM integration coverage is verified on Python 3.13.5/Windows x64; 3.11/3.12 and non-Windows integration environments remain unverified.
 - No LiteLLM runtime dependency was added to core. M7 inference gateway, custom-strategy selection, other proxy adapters, and proxy YAML deployment coverage remain deferred.
+
+## M7 — Optional inference gateway (implementation complete)
+
+- Added `quotaweave[gateway]`, keeping `httpx` optional and out of the core runtime requirements. The `OpenAICompatibleAdapter` supports chat completions and byte streaming; HTTPS is required remotely and HTTP is limited to loopback. Callers supply credentials directly; QuotaWeave does not persist or resolve them.
+- Added `QuotaWeaveGateway` over existing M5 route plans with request/response transforms, bounded transient retries, ranked fallback, safe attempt reporting, stream cancellation, and a no-replay rule after stream output begins.
+- Installed `.[dev,gateway]` in an isolated Python 3.13.5 environment from official PyPI. Gateway contract tests: 10 passed. Full optional-gateway suite: 180 passed, eight LiteLLM integration tests skipped because the LiteLLM extra was absent. Ruff and `pip check` passed.
+- The core-only `.venv` suite passed: 170 passed, nine skipped (one gateway module, eight LiteLLM cases). Ruff passed. Its first run had five loopback API failures under the sandbox; rerunning the full suite with the authorized loopback permission and a fresh repo-local pytest base passed.
+- Mock HTTP transports were used; no live inference request was made. Gateway behavior is verified only on Python 3.13.5/Windows x64. Provider-specific protocols and execution adapters remain unimplemented.

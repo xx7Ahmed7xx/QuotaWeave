@@ -1,7 +1,7 @@
 # Approved roadmap
 
-All milestones are ordered by dependency. M0–M6 are complete; M7, the optional
-inference gateway, is next. The current implementation is a
+All milestones are ordered by dependency. M0–M7 are complete; M8, full
+production readiness and acceptance, is next. The current implementation is a
 foundation only; future scope below is approved by the product mandate, not a
 claim that it has shipped.
 
@@ -183,10 +183,10 @@ execution, credentials, retries, cooldowns, and fallback behavior.
 
 ## M7 — Optional inference gateway
 
-Only after M3–M6, consider a separate optional gateway that accepts inference
-requests, consumes router plans, calls provider/local inference adapters,
-supports streaming, timeouts, execution-level retries, transformations, and
-fallback plans. The intelligence core/router must not depend on it.
+**Status: implemented and tested.** `quotaweave[gateway]` provides a separate
+OpenAI-compatible adapter and execution layer over M5 route plans. It supports
+bounded retries, ordered fallback, transformations, streaming, cancellation,
+and safe error reporting. It does not affect the core dependency set.
 
 **Acceptance criteria**
 
@@ -194,6 +194,8 @@ fallback plans. The intelligence core/router must not depend on it.
 - Streaming, cancellation, timeout, retry, transformation, and fallback tests
   cover supported execution adapters.
 - Core/SDK/CLI/API/routing work with gateway dependencies absent.
+- Credentials are caller-supplied and never persisted by gateway code; remote
+  endpoints require HTTPS and cleartext is restricted to loopback.
 
 ## M8 — Production readiness and full acceptance
 

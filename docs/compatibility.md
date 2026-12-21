@@ -55,3 +55,15 @@ and a live provider request are not claimed as tested.
 The isolated runtime archives, environments, and built wheel were kept under
 the current user's temporary `QuotaWeave-Compatibility` directory and are not
 part of the repository.
+
+## Optional inference gateway
+
+The `gateway` extra was installed from official PyPI into an isolated Python
+3.13.5 Windows x64 environment. `httpx` 0.29.0 satisfied the declared
+`httpx>=0.27,<1` range. Nine gateway tests passed, including mock HTTP
+completion/streaming, retry, fallback, timeout, cancellation, transformation,
+and credential redaction. The complete suite with the gateway extra passed
+(180 passed, eight LiteLLM tests skipped); Ruff and `pip check` passed. The
+core-only environment passed 170 tests and skipped nine optional tests (one
+gateway test module and eight LiteLLM cases). The gateway extra was not tested
+under Python 3.11/3.12 or Linux/macOS. No live inference request was made.

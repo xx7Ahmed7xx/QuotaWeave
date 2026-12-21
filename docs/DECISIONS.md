@@ -136,3 +136,16 @@ LiteLLM's native behavior. The core does not depend on LiteLLM. A direct
 custom-routing-strategy adapter may later consume the same contract, but is
 not part of this milestone. Other proxies and the inference gateway remain
 deferred.
+
+## D-022: Optional gateway consumes advisory route plans
+
+Keep inference execution in a separate optional `quotaweave[gateway]`
+package layer. The gateway consumes an already-created M5 route plan and does
+not change core, SDK, CLI, API, router, or proxy-plugin dependencies. The
+initial adapter supports OpenAI-compatible chat completions over HTTPS, with
+HTTP limited to loopback endpoints. Callers provide credentials directly;
+QuotaWeave does not persist or resolve gateway credentials. Retries are
+bounded and only transient classifications are retried; candidates are tried
+in route order. Streaming may retry/fall back before output, but never after
+bytes have been emitted. Provider-specific protocols and live integrations
+remain future work.

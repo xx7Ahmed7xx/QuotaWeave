@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — M0–M6 are complete; the Python SDK, standalone CLI, local HTTP API, independent route planner, and optional LiteLLM routing plugin are available.
+Early prototype — M0–M7 are complete; the Python SDK, standalone CLI, local HTTP API, independent route planner, optional LiteLLM routing plugin, and optional inference gateway are available.
 
 ## Design principles
 
@@ -87,10 +87,10 @@ reported, including valid usage above the limit; `remaining` and `overage`
 report the non-negative portions separately. Timestamps require a usable UTC
 offset.
 
-Additional provider adapters, routing, and persistence enhancements such as
-optional Redis support are planned for later phases. A possible LiteLLM
-bridge is documented as a proposal in [docs/litellm-bridge.md](docs/litellm-bridge.md);
-it is not implemented.
+Additional provider adapters and persistence enhancements such as optional
+Redis support are planned for later phases. SQLite persistence and the
+LiteLLM candidate-filter plugin are implemented. The gateway is separate and
+optional; it is not part of core routing or the local API.
 
 ### Command line
 
@@ -118,6 +118,9 @@ The local HTTP API is documented in [docs/api.md](docs/api.md).
 The advisory, non-executing route planner is documented in [docs/routing.md](docs/routing.md).
 The optional LiteLLM candidate-filter integration and tested version are documented in [docs/litellm-bridge.md](docs/litellm-bridge.md).
 Install its dependency only when needed with `pip install "quotaweave[litellm]"`.
+The separate OpenAI-compatible inference gateway is documented in
+[docs/gateway.md](docs/gateway.md). Install it only when needed with
+`pip install "quotaweave[gateway]"`.
 
 ## License
 
