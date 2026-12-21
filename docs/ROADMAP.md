@@ -48,6 +48,16 @@ portable encrypted vault in the first release.
 
 ## M2 — Provider intelligence engine and adapters
 
+**Status: complete.** Evidence/measurement and assessment models, additive
+SQLite v2 history/assessment projection, bounded HTTP checks, source matrix,
+and OpenAI passive/active adapters have mocked contract coverage. No live
+provider behavior is claimed. Profile-to-credential application orchestration
+is part of M3.
+
+The documented source inventory is in
+[`provider-capabilities.md`](provider-capabilities.md). It distinguishes
+implemented parser/check behavior from documented sources awaiting adapters.
+
 Add the provider-independent evidence, measurement, collection, freshness,
 assessment, and capability models. Implement adapter ports for active
 documented quota/account checks and passive response observation. Support

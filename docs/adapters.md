@@ -25,9 +25,58 @@ does not infer accumulated usage, billing, retry delays, or plan-wide quotas.
 The HTTP caller is responsible for supplying headers from a response associated
 with the intended account/project/model scope.
 
+`OpenAIResponseEvidenceAdapter` wraps that parser and attaches explicit
+profile/scope identity, response-header collection method, and typed limit/used
+measurements. It preserves reset semantics and remains passive: the caller
+supplies response headers and the timestamp.
+
 See [OpenAI rate-limit header documentation](https://developers.openai.com/api/docs/guides/rate-limits).
 
 ## Example
 
 Run `python examples/openai_rate_limits.py` in the project environment. It
 parses synthetic headers; it performs no network request and needs no API key.
+
+## Active provider checks
+
+`PublishedPolicyEvidenceAdapter` creates policy evidence from values already
+verified by the caller. It performs no web access or dashboard scraping,
+requires a provenance reference, and marks the evidence as `published_policy`
+with the `documentation` collection method. It cannot report current use or
+remaining quota.
+
+`ActiveProviderAdapter` is a response-parsing port. Transport, profile lookup,
+credential resolution, and request execution belong to the application layer.
+`ActiveCheckResult` distinguishes success, auth failure, unsupported capability,
+temporary unavailability, and invalid response. `RetryPolicy` is bounded,
+honors a supplied `Retry-After` as a delay floor (capped by policy), and never
+retries auth or invalid-response states.
+`normalize_http_failure()` maps authorization rejection, missing endpoints,
+throttling, server errors, and other client errors to typed results without
+retaining response bodies or headers.
+
+`OpenAIProjectRateLimitAdapter` parses the documented project rate-limit
+response from `GET /v1/organization/projects/{project_id}/rate_limits`. It
+requires the caller to have obtained the response with an appropriately
+authorized OpenAI organization admin credential. The adapter only parses a
+response; it does not send requests, resolve credentials, or retry. It reports
+configured per-model request/token and recognized capacity limits as provider
+reported configuration. That endpoint does not provide live current usage or
+remaining quota, so the parser does not fabricate either. Unknown response
+fields are ignored; an entry with no recognized measurement is marked
+unsupported. Malformed recognized fields fail as invalid response.
+
+The endpoint and permission contract are documented by [OpenAI's List project
+rate limits API](https://developers.openai.com/api/reference/ruby/resources/admin/subresources/organization/subresources/projects/subresources/rate_limits/methods/list_rate_limits).
+Only mocked parser behavior has been tested. No live provider request was
+made, and provider schema changes remain possible.
+
+`OpenAIProjectRateLimitClient.check()` performs this GET using the standard
+library transport. The caller explicitly passes the admin credential for that
+call; the client does not persist it, include it in evidence/provenance, or
+attach response bodies to errors. The transport uses a 10-second timeout and a
+2 MB response cap. Temporary statuses use at most the configured retry count
+and honor capped `Retry-After`; authorization and malformed-response failures
+are not retried. An application layer should resolve the profile's credential
+reference before calling it. Only fake-transport tests have run; no live check
+has been performed.

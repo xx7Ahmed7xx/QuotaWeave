@@ -3,14 +3,25 @@
 import hashlib
 import json
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
+from quotaweave.domain.evidence import (
+    Assessment,
+    AssessmentState,
+    CollectionMethod,
+    Evidence,
+    EvidenceKind,
+    Measurement,
+    MeasurementKind,
+    assess_evidence,
+)
 from quotaweave.domain.models import ObservationSource, QuotaStatus
 from quotaweave.storage.contract import SaveDisposition, SaveResult
 from quotaweave.storage.memory import reconcile
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def _timestamp(value: datetime | None) -> str | None:
@@ -90,11 +101,11 @@ class SQLiteStorage:
         row = self._connection.execute(
             "SELECT version FROM schema_info WHERE singleton = 1"
         ).fetchone()
-        if row is None or row["version"] != SCHEMA_VERSION:
+        if row is None or row["version"] not in (1, SCHEMA_VERSION):
             version = row["version"] if row else "missing"
             raise RuntimeError(
                 f"read-only database schema version {version} is not supported "
-                f"(expected {SCHEMA_VERSION})"
+                f"(supported versions are 1 through {SCHEMA_VERSION})"
             )
 
     def _initialize_schema(self) -> None:
@@ -115,6 +126,9 @@ class SQLiteStorage:
                 )
             if version == 0:
                 self._migrate_0_to_1()
+                version = 1
+            if version == 1:
+                self._migrate_1_to_2()
             connection.execute("COMMIT")
         except Exception:
             connection.execute("ROLLBACK")
@@ -158,8 +172,346 @@ class SQLiteStorage:
             "BEGIN SELECT RAISE(ABORT, 'observations are immutable'); END"
         )
         connection.execute(
-            "INSERT INTO schema_info(singleton, version) VALUES (1, ?)", (SCHEMA_VERSION,)
+            "INSERT INTO schema_info(singleton, version) VALUES (1, 1)"
         )
+
+    def _migrate_1_to_2(self) -> None:
+        """Add immutable scoped evidence without rewriting schema-v1 history."""
+        connection = self._connection
+        connection.execute(
+            """CREATE TABLE evidence_records (
+                evidence_id TEXT PRIMARY KEY,
+                provider TEXT NOT NULL,
+                resource TEXT NOT NULL,
+                scope_id TEXT NOT NULL,
+                profile_id TEXT,
+                kind TEXT NOT NULL,
+                method TEXT NOT NULL,
+                observed_at TEXT NOT NULL,
+                collected_at TEXT NOT NULL,
+                confidence REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+                provenance TEXT,
+                payload TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX evidence_lookup_idx "
+            "ON evidence_records(provider, resource, scope_id, collected_at)"
+        )
+        connection.execute(
+            """CREATE TABLE measurements (
+                evidence_id TEXT NOT NULL REFERENCES evidence_records(evidence_id),
+                name TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                unit TEXT NOT NULL,
+                value TEXT,
+                window_seconds INTEGER,
+                reset_at TEXT,
+                PRIMARY KEY (evidence_id, name)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX measurement_lookup_idx ON measurements(kind, name, unit)"
+        )
+        connection.execute(
+            """CREATE TABLE assessments (
+                provider TEXT NOT NULL,
+                resource TEXT NOT NULL,
+                scope_id TEXT NOT NULL,
+                state TEXT NOT NULL,
+                evidence_ids TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                assessed_at TEXT NOT NULL,
+                max_age_seconds REAL NOT NULL,
+                limited_at_or_below REAL NOT NULL,
+                PRIMARY KEY (provider, resource, scope_id)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX assessment_state_idx ON assessments(state, assessed_at)"
+        )
+        connection.execute(
+            "CREATE TRIGGER evidence_no_update BEFORE UPDATE ON evidence_records "
+            "BEGIN SELECT RAISE(ABORT, 'evidence is immutable'); END"
+        )
+        connection.execute(
+            "CREATE TRIGGER evidence_no_delete BEFORE DELETE ON evidence_records "
+            "BEGIN SELECT RAISE(ABORT, 'evidence is immutable'); END"
+        )
+        connection.execute(
+            "CREATE TRIGGER measurements_no_update BEFORE UPDATE ON measurements "
+            "BEGIN SELECT RAISE(ABORT, 'measurements are immutable'); END"
+        )
+        connection.execute(
+            "CREATE TRIGGER measurements_no_delete BEFORE DELETE ON measurements "
+            "BEGIN SELECT RAISE(ABORT, 'measurements are immutable'); END"
+        )
+        rows = connection.execute("SELECT * FROM observations ORDER BY observation_id").fetchall()
+        for row in rows:
+            status = _from_row(row)
+            kind = {
+                ObservationSource.PROVIDER_REPORTED: EvidenceKind.PROVIDER_REPORTED,
+                ObservationSource.OBSERVED: EvidenceKind.OBSERVED,
+                ObservationSource.ESTIMATED: EvidenceKind.ESTIMATED,
+                ObservationSource.UNKNOWN: EvidenceKind.UNKNOWN,
+            }[status.source]
+            evidence = Evidence(
+                provider=status.provider,
+                resource=status.resource,
+                scope_id="legacy-unscoped",
+                kind=kind,
+                method=CollectionMethod.LEGACY_UNKNOWN,
+                observed_at=status.observed_at,
+                collected_at=status.observed_at,
+                confidence=status.confidence,
+                measurements=(
+                    Measurement(
+                        "limit", MeasurementKind.LIMIT, status.unit, status.limit,
+                        reset_at=status.reset_at,
+                    ),
+                    Measurement(
+                        "used", MeasurementKind.USED, status.unit, status.used,
+                        reset_at=status.reset_at,
+                    ),
+                ),
+            )
+            self._insert_evidence(evidence)
+        backfilled = connection.execute(
+            "SELECT count(*) FROM evidence_records WHERE scope_id = 'legacy-unscoped'"
+        ).fetchone()[0]
+        if backfilled != len(rows):
+            raise RuntimeError("schema-v1 evidence backfill count validation failed")
+        connection.execute("UPDATE schema_info SET version = 2 WHERE singleton = 1")
+
+    def _insert_evidence(self, evidence: Evidence, *, evidence_id: str | None = None) -> bool:
+        identifier = evidence_id or evidence.identity
+        payload = json.dumps(
+            {
+                "provider": evidence.provider,
+                "resource": evidence.resource,
+                "scope_id": evidence.scope_id,
+                "profile_id": evidence.profile_id,
+                "kind": evidence.kind.value,
+                "method": evidence.method.value,
+                "observed_at": _timestamp(evidence.observed_at),
+                "collected_at": _timestamp(evidence.collected_at),
+                "confidence": evidence.confidence,
+                "provenance": evidence.provenance,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        inserted = self._connection.execute(
+            """INSERT OR IGNORE INTO evidence_records
+               (evidence_id, provider, resource, scope_id, profile_id, kind, method,
+                observed_at, collected_at, confidence, provenance, payload)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                identifier, evidence.provider, evidence.resource, evidence.scope_id,
+                evidence.profile_id, evidence.kind.value, evidence.method.value,
+                _timestamp(evidence.observed_at), _timestamp(evidence.collected_at),
+                evidence.confidence, evidence.provenance, payload,
+            ),
+        ).rowcount
+        if inserted:
+            for item in evidence.measurements:
+                self._connection.execute(
+                    """INSERT INTO measurements
+                       (evidence_id, name, kind, unit, value, window_seconds, reset_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        identifier, item.name, item.kind.value, item.unit,
+                        str(item.value) if item.value is not None else None,
+                        item.window_seconds, _timestamp(item.reset_at),
+                    ),
+                )
+        return bool(inserted)
+
+    def save_evidence(self, evidence: Evidence) -> bool:
+        """Persist immutable evidence; return false for an idempotent duplicate."""
+        if self.read_only:
+            raise PermissionError("cannot save through read-only SQLite storage")
+        connection = self._connection
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            inserted = self._insert_evidence(evidence)
+            if inserted:
+                self._connection.execute(
+                    "DELETE FROM assessments WHERE provider = ? AND resource = ? AND scope_id = ?",
+                    (evidence.provider, evidence.resource, evidence.scope_id),
+                )
+            connection.execute("COMMIT")
+            return inserted
+        except Exception:
+            connection.execute("ROLLBACK")
+            raise
+
+    def list_evidence(self, provider: str, resource: str, scope_id: str) -> list[Evidence]:
+        """List immutable evidence for an explicit normalized provider scope."""
+        normalized_provider = provider.strip().casefold()
+        normalized_resource = resource.strip().casefold()
+        normalized_scope = scope_id.strip().casefold()
+        evidence_table = self._connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'evidence_records'"
+        ).fetchone()
+        if evidence_table is None:
+            if normalized_scope != "legacy-unscoped":
+                return []
+            rows = self._connection.execute(
+                "SELECT * FROM observations WHERE provider = ? AND resource = ? "
+                "ORDER BY observation_id",
+                (normalized_provider, normalized_resource),
+            ).fetchall()
+            return [_legacy_evidence(_from_row(row)) for row in rows]
+        rows = self._connection.execute(
+            """SELECT * FROM evidence_records
+               WHERE provider = ? AND resource = ? AND scope_id = ?
+               ORDER BY collected_at, evidence_id""",
+            (normalized_provider, normalized_resource, normalized_scope),
+        ).fetchall()
+        result = []
+        for row in rows:
+            measurements = self._connection.execute(
+                "SELECT * FROM measurements WHERE evidence_id = ? ORDER BY name",
+                (row["evidence_id"],),
+            ).fetchall()
+            result.append(
+                Evidence(
+                    provider=row["provider"],
+                    resource=row["resource"],
+                    scope_id=row["scope_id"],
+                    profile_id=row["profile_id"],
+                    kind=EvidenceKind(row["kind"]),
+                    method=CollectionMethod(row["method"]),
+                    observed_at=datetime.fromisoformat(row["observed_at"]),
+                    collected_at=datetime.fromisoformat(row["collected_at"]),
+                    confidence=row["confidence"],
+                    provenance=row["provenance"],
+                    measurements=tuple(
+                        Measurement(
+                            name=item["name"],
+                            kind=MeasurementKind(item["kind"]),
+                            unit=item["unit"],
+                            value=Decimal(item["value"]) if item["value"] is not None else None,
+                            window_seconds=item["window_seconds"],
+                            reset_at=datetime.fromisoformat(item["reset_at"])
+                            if item["reset_at"] else None,
+                        )
+                        for item in measurements
+                    ),
+                )
+            )
+        return result
+
+    def get_assessment(self, provider: str, resource: str, scope_id: str) -> Assessment | None:
+        """Return the latest explicitly rebuilt assessment for one scope."""
+        if not self._has_table("assessments"):
+            return None
+        row = self._connection.execute(
+            """SELECT * FROM assessments
+               WHERE provider = ? AND resource = ? AND scope_id = ?""",
+            (provider.strip().casefold(), resource.strip().casefold(), scope_id.strip().casefold()),
+        ).fetchone()
+        if row is None:
+            return None
+        return Assessment(
+            provider=row["provider"],
+            resource=row["resource"],
+            scope_id=row["scope_id"],
+            state=AssessmentState(row["state"]),
+            evidence_ids=tuple(json.loads(row["evidence_ids"])),
+            reason=row["reason"],
+            assessed_at=datetime.fromisoformat(row["assessed_at"]),
+            max_age=timedelta(seconds=row["max_age_seconds"]),
+            limited_at_or_below=row["limited_at_or_below"],
+        )
+
+    def list_assessments(self) -> list[Assessment]:
+        """List all persisted scoped assessments in deterministic order."""
+        if not self._has_table("assessments"):
+            return []
+        rows = self._connection.execute(
+            "SELECT * FROM assessments ORDER BY provider, resource, scope_id"
+        ).fetchall()
+        return [
+            Assessment(
+                provider=row["provider"],
+                resource=row["resource"],
+                scope_id=row["scope_id"],
+                state=AssessmentState(row["state"]),
+                evidence_ids=tuple(json.loads(row["evidence_ids"])),
+                reason=row["reason"],
+                assessed_at=datetime.fromisoformat(row["assessed_at"]),
+                max_age=timedelta(seconds=row["max_age_seconds"]),
+                limited_at_or_below=row["limited_at_or_below"],
+            )
+            for row in rows
+        ]
+
+    def rebuild_assessments(
+        self,
+        *,
+        now: datetime,
+        max_age: timedelta,
+        limited_at_or_below: float = 0.1,
+    ) -> int:
+        """Rebuild derived scoped assessments atomically from immutable evidence."""
+        if self.read_only:
+            raise PermissionError("cannot rebuild assessments through read-only SQLite storage")
+        if now.utcoffset() is None:
+            raise ValueError("now must be timezone-aware with a usable UTC offset")
+        if max_age < timedelta(0):
+            raise ValueError("max_age cannot be negative")
+        if not 0 <= limited_at_or_below <= 1:
+            raise ValueError("limited_at_or_below must be between 0 and 1")
+        connection = self._connection
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            groups = connection.execute(
+                "SELECT DISTINCT provider, resource, scope_id FROM evidence_records"
+            ).fetchall()
+            assessments = []
+            for group in groups:
+                evidence = self.list_evidence(
+                    group["provider"], group["resource"], group["scope_id"]
+                )
+                assessments.append(
+                    assess_evidence(
+                        evidence,
+                        now=now,
+                        max_age=max_age,
+                        limited_at_or_below=limited_at_or_below,
+                    )
+                )
+            connection.execute("DELETE FROM assessments")
+            for assessment in assessments:
+                connection.execute(
+                    """INSERT INTO assessments
+                       (provider, resource, scope_id, state, evidence_ids, reason,
+                        assessed_at, max_age_seconds, limited_at_or_below)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        assessment.provider,
+                        assessment.resource,
+                        assessment.scope_id,
+                        assessment.state.value,
+                        json.dumps(assessment.evidence_ids, separators=(",", ":")),
+                        assessment.reason,
+                        _timestamp(assessment.assessed_at),
+                        max_age.total_seconds(),
+                        limited_at_or_below,
+                    ),
+                )
+            connection.execute("COMMIT")
+            return len(assessments)
+        except Exception:
+            connection.execute("ROLLBACK")
+            raise
+
+    def _has_table(self, name: str) -> bool:
+        return self._connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)
+        ).fetchone() is not None
 
     def save(self, status: QuotaStatus) -> SaveResult:
         if self.read_only:
@@ -292,3 +644,33 @@ class SQLiteStorage:
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
         self.close()
+
+
+def _legacy_evidence(status: QuotaStatus) -> Evidence:
+    """Expose a read-only schema-v1 row through the v2 evidence view."""
+    kind = {
+        ObservationSource.PROVIDER_REPORTED: EvidenceKind.PROVIDER_REPORTED,
+        ObservationSource.OBSERVED: EvidenceKind.OBSERVED,
+        ObservationSource.ESTIMATED: EvidenceKind.ESTIMATED,
+        ObservationSource.UNKNOWN: EvidenceKind.UNKNOWN,
+    }[status.source]
+    return Evidence(
+        provider=status.provider,
+        resource=status.resource,
+        scope_id="legacy-unscoped",
+        kind=kind,
+        method=CollectionMethod.LEGACY_UNKNOWN,
+        observed_at=status.observed_at,
+        collected_at=status.observed_at,
+        confidence=status.confidence,
+        measurements=(
+            Measurement(
+                "limit", MeasurementKind.LIMIT, status.unit, status.limit,
+                reset_at=status.reset_at,
+            ),
+            Measurement(
+                "used", MeasurementKind.USED, status.unit, status.used,
+                reset_at=status.reset_at,
+            ),
+        ),
+    )

@@ -29,23 +29,49 @@ The following are approved target boundaries; most modules are not implemented y
 
 The library and local service/API are first-class products and must share domain, application services, adapters, and storage protocols. Optional gateway or proxy dependencies must not be required to install/use the core, SDK, CLI, local API, or routing engine.
 
-## SQLite schema version 1
+## SQLite schema versions 1 and 2
 
 `schema_info` records the singleton schema version. `observations` holds immutable incoming statuses, with source, confidence, limit, usage, unit, observation/reset timestamps, normalized identifiers, and a content-derived SHA-256 primary key. A provider/resource/timestamp index supports history lookup. Triggers reject observation updates and deletes.
 
 `resolved_statuses` has one row per normalized provider/resource pair. It references the winning observation and stores the resolution reason. Current statuses are joined from history, avoiding a separately serialized copy that could drift from the winning record.
 
+Schema v2 is additive: it retains v1 tables and immutable observations without
+changing IDs, adds `evidence_records` and multi-value `measurements`, and
+backfills each v1 row as `legacy-unscoped` evidence with `legacy_unknown`
+collection method. New evidence has explicit profile/scope, evidence kind,
+collection method, event and collection timestamps, confidence, optional safe
+provenance, and zero or more typed values. Evidence identity is stable and
+content-derived. Scoped history reads require provider/resource/scope. The
+original `QuotaStorage` methods still operate on v1 `QuotaStatus` rows.
+
+Persisted scoped assessment rows store the selected evidence ID, state/reason, evaluation time,
+and explicit freshness/limited thresholds. New scoped evidence invalidates only
+its affected assessment. `rebuild_assessments(now, max_age, threshold)`
+recreates all assessment rows transactionally from immutable history. Missing
+measurements remain absent; an admin configured limit does not become used or
+remaining. Freshness policy is explicit per rebuild and does not change source
+authority.
+
 Observation identity hashes normalized identifiers and all status values. Timestamps are normalized to UTC for the identity; equivalent offsets represent the same instant and are idempotent. The first inserted timestamp representation is retained. Every unique valid observation is kept, including a losing observation. `list_observations` returns history; `get` and `list_all` return resolved statuses.
 
 ## Transactions and recovery
 
-Schema initialization and migration run in an explicit transaction. A new database is initialized at schema version 1; a future unsupported schema version fails initialization. Save uses `BEGIN IMMEDIATE`, inserts the observation, reconciles against the current winner, updates the resolved pointer if the incoming record wins, then commits. Any failure rolls back both history and resolution changes.
+Schema initialization and migration run in an explicit transaction. A new database is initialized at schema version 2 via the v1 migration; a future unsupported schema version fails initialization. Save uses `BEGIN IMMEDIATE`, inserts the observation, reconciles against the current winner, updates the resolved pointer if the incoming record wins, then commits. Any failure rolls back both history and resolution changes. New scoped evidence writes also use explicit transactions.
 
 `rebuild()` reads all immutable observations, applies the same shared reconciliation function, and replaces resolved pointers in a transaction. A process restart reopens the database and reads the persisted winner and full observation history. File databases and `:memory:` are supported. Close connections explicitly or use the storage as a context manager.
 
 ## Reconciliation
 
 Authority order is `provider_reported` > `observed` > `estimated` > `unknown`. Authority outranks time; at equal authority, newer timestamps win; then higher confidence. Equal authority/time/confidence uses a stable lexical tie-break over unit, limit, usage, and reset timestamp. Save returns accepted, retained, or unchanged with a reason. No freshness-based authority changes are implemented.
+
+The new pure evidence assessment uses its own explicit M2 rank:
+`provider_reported` > `dashboard_derived` > `observed` > `estimated` >
+`published_policy` > `unknown`, then event time, confidence, and stable
+evidence identity. Freshness is checked after winner selection and does not
+alter authority. A policy/configured limit without current usage or remaining
+assesses unknown. When both limit and used are present, assessment can derive
+remaining for interpretation while preserving the original measurements.
+Persisted scoped assessment rows are rebuildable from evidence history.
 
 ## Provider adapter boundary
 
@@ -61,4 +87,4 @@ SQLite inspection commands `list`, `show`, and `history` return JSON and open an
 
 ## Boundaries and limitations
 
-The current engine remains independent of SQLite. The SQLite connection is synchronous and intended for use by the creating thread. The current schema has no profiles, explicit quota scopes, evidence provenance, freshness, assessments, retention controls, or resolution-event log. In-memory storage does not keep observation history. The product target includes these capabilities, the local API, independent routing, proxy integrations, and a later optional gateway; they are not current implementation claims. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.
+The current engine remains independent of SQLite. The SQLite connection is synchronous and intended for use by the creating thread. The v2 schema has profile/scope metadata but no profile foreign-key integration or scoped `QuotaStorage` status projection. Retention controls and resolution-event audit logs are absent. In-memory storage does not keep evidence history. The local API, independent routing, proxy integrations, and optional gateway remain future milestones. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.

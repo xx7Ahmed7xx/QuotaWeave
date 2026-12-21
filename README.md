@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — M0 and M1 complete; provider intelligence (M2) is next.
+Early prototype — M0, M1, and M2 provider intelligence are complete; M3 SDK and CLI work is next.
 
 ## Design principles
 
@@ -34,6 +34,10 @@ The initial prototype provides:
 - An in-memory reference backend behind the `QuotaStorage` protocol.
 - A SQLite backend with persistent observation history and resolved statuses.
 - A transport-independent OpenAI response-header adapter for request and token rate limits.
+- Provider-independent evidence, multi-dimensional measurements, freshness and assessment values.
+- SQLite schema v2 with immutable scoped evidence/measurements, persisted derived assessments, and an additive v1 history migration.
+- Passive OpenAI response-header evidence and an explicit OpenAI admin rate-limit check client; admin results are configured limits, not live use.
+- Explicit published-policy evidence creation that performs no scraping and is not treated as live quota.
 - A read-only CLI for inspecting resolved statuses and SQLite observation history.
 - Versioned non-secret provider profiles and explicit credential references stored separately from quota data.
 - A minimal quota state engine with explicit save outcomes.
@@ -63,13 +67,16 @@ SHA-256 identity makes exact submissions idempotent; equivalent timestamps
 expressed with different UTC offsets share an identity. Duplicate submissions
 do not create another history row.
 
-Schema version 1 uses `schema_info`, `observations`, and `resolved_statuses`.
-Observation lookup is indexed by normalized provider/resource and timestamp.
-Startup creates version 1 transactionally for a new database and rejects a
-database with a newer unsupported version. Saves atomically insert history and
+Schema version 2 retains v1 `schema_info`, `observations`, and `resolved_statuses`,
+and adds immutable `evidence_records` and `measurements`. Migration preserves
+v1 observation IDs and backfills them as `legacy-unscoped` evidence. Saves atomically insert history and
 update the resolved pointer. `rebuild()` recalculates all resolved pointers
 from history using the same reconciliation code. `get_resolution_reason()`
-reports why the winning observation became current.
+reports why the winning observation became current. The richer evidence API
+uses `save_evidence()` and `list_evidence(provider, resource, scope_id)`;
+`rebuild_assessments(now, max_age, limited_at_or_below)` derives a separate
+scoped projection. New evidence invalidates the affected projection until it
+is explicitly rebuilt with a freshness policy.
 
 Reconciliation does not yet apply freshness-based authority changes. The
 Phase 2A authority ordering is fixed until a future policy revision.
@@ -87,11 +94,15 @@ Additional provider adapters, an API, routing, and persistence enhancements such
 After installing the project, use `quotaweave --database PATH list` to list
 resolved statuses, `show --provider NAME --resource NAME` to inspect one, and
 `history --provider NAME --resource NAME` to view retained observations. The
-CLI opens an existing schema-version-1 database in SQLite read-only mode; it
+CLI opens an existing schema-version-1 or schema-version-2 database in SQLite read-only mode; it
 does not create, migrate, or update database files. See [CLI usage](docs/cli.md).
 
 M1 also adds profile and credential-management commands. They do not query
 providers yet; see [provider profiles](docs/profiles.md).
+
+See the [provider capability matrix](docs/provider-capabilities.md) for the
+distinction between implemented parsers, documented but unsupported endpoints,
+and evidence that is not live remaining quota.
 
 ## License
 

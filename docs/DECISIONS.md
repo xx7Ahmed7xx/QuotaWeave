@@ -55,3 +55,26 @@ Routing eligibility, constraints, ranking, and explainable route plans are a cor
 ## D-014: Credential boundary
 
 Use OS credential stores by default, explicit deployment/environment-secret injection for headless operation, and explicit user-authorized imports. Do not silently scan for credentials. Keep credential values outside profiles, quota databases, logs, identifiers, telemetry, and exports. Do not build a custom portable encrypted vault in the first release. Dashboard scraping is deferred/experimental unless separately approved.
+
+## D-015: Additive scoped evidence migration
+
+Keep schema-v1 observations and their content IDs immutable. Schema v2 adds
+separate evidence and typed-measurement tables; legacy rows are backfilled as
+`legacy-unscoped` with unknown collection method and no fabricated metadata.
+New evidence queries require explicit provider/resource/scope. The old
+`QuotaStorage` status interface remains compatible. Persisted scoped assessment
+resolution was initially deferred until its policy was specified; D-016
+subsequently defined that policy and schema v2 now stores the rebuildable
+assessment projection. M2 does not change source authority based on freshness.
+
+## D-016: Initial evidence assessment order
+
+The pure M2 assessment function ranks evidence kind first
+(`provider_reported` > `dashboard_derived` > `observed` > `estimated` >
+`published_policy` > `unknown`), then event timestamp, confidence, and stable
+content identity. It applies caller-configured freshness only after selecting
+the winner. A published policy or a limit without current used/remaining data
+assesses as unknown. When limit and used are both present, assessment may
+derive a non-negative remaining value for interpretation without changing the
+immutable measurements. This initial policy is deterministic and does not
+claim reservations or guarantee future availability.

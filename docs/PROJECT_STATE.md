@@ -1,17 +1,51 @@
 # Project state
 
-## Verified baseline
+## Current branch and milestone
 
-The Phase 2A/2B/2C baseline is committed on `main` at `ffcf2d0` (`chore: establish autonomous development foundation`), followed by workflow, provider adapter, CLI, acceptance, and M0 architecture reconciliation. Latest committed code/docs: `a6ed0f5`. M0 and M1 implementation are complete in the working tree. M1 adds versioned non-secret profiles, explicit credential references/import, environment injection, and fail-closed system-store integration. Latest M1 checks: 90 tests pass, Ruff clean, `pip check` clean, and installed CLI help succeeds. This Windows automation session selected the native backend, but a real write failed with WinError 1312 because it has no interactive logon session; macOS/Linux native writes are also unverified here. M2 provider intelligence and adapters is next. The owner-approved mandate defines the full product target. The repository uses one permanent working directory; OpenCode is optional and temporary worktrees are reserved for genuine parallel implementation.
+The working branch is `main`. M0 and M1 are committed. M2 provider intelligence
+is implemented and verified; its changes are currently uncommitted and pending
+the milestone commit. M3 SDK and standalone CLI is next.
 
-## Implemented
+## Implemented and verified before current M2 work
 
-Current implementation: domain model and validation; in-memory backend; `QuotaStorage` protocol and `QuotaEngine`; SQLite schema version 1 with immutable observations, content identity, indexed history lookup, resolved winner pointers and reason, transaction handling, rebuild, read-only access, and file/`:memory:` lifecycle; transport-independent adapter contract; OpenAI request, token, and project-token response-header parsing; read-only CLI for current statuses and observation history.
+- Provider-independent `QuotaStatus`, `QuotaStorage`, in-memory reconciliation,
+  SQLite schema v1 observation history, transactions, rebuild and CLI.
+- Versioned non-secret profiles and explicit credential references/import.
+- M1 verification: 90 tests passed, Ruff clean, `pip check` clean. Native
+  Windows credential write was not possible in the automation session because
+  Windows reported no interactive logon session; macOS/Linux native writes
+  remain unverified here.
 
-## Not implemented
+## M2 implemented
 
-Not implemented yet: provider quota/account checks; broader provider adapters and evidence/assessment model; usage calculation; local HTTP API; independent routing; proxy integrations; optional gateway; Redis; retention/audit controls. M1 is implemented but not yet committed; provider checks are not implemented. See the approved M0–M8 roadmap. Some provider quotas may remain unknowable and must be represented as unsupported/unknown.
+- New domain values distinguish evidence kinds, collection methods, typed
+  optional measurements, freshness and assessments.
+- SQLite v2 is additive: preserves v1 rows/IDs and backfills explicit
+  `legacy-unscoped` evidence; new scoped evidence and measurements are
+  immutable, idempotent, transactionally persisted, and queryable by explicit
+  provider/resource/scope. Derived scoped assessments persist separately,
+  invalidate on new evidence, and rebuild transactionally with explicit
+  freshness policy.
+- Existing response-header parser remains supported. The richer passive
+  evidence adapter wraps it and attaches explicit profile/scope context. The
+  OpenAI admin client reports configured limits only and does not invent usage
+  or remaining quota. Retry behavior is bounded and skips auth/invalid-response
+  failures. Published policy input is explicit, with no scraping.
+- Pending: SDK/profile-to-credential check orchestration and additional
+  provider adapters; API and routing are later milestones. No live provider
+  check has been made.
 
-## Working agreements
+## Verification for current M2 changes
 
-Preserve existing uncommitted work. Run `scripts/health-check.ps1` before handoff. Assign explicit task ownership and avoid concurrent edits to the same files. Never copy or discard changes implicitly.
+Verification: Python 3.13.5, pytest 140 passed, Ruff clean, `git diff --check`
+passed, `pip check` clean, package imports passed, and health check passed.
+Provider tests use fake transports; no live provider call was made. Migration
+coverage includes v1 preservation/idempotency, explicit scopes, reopen,
+rollback, assessment rebuild rollback, and read-only compatibility.
+
+## Next
+
+M3 will expose profile-backed checks, evidence/history, and assessments through
+stable Python services and CLI commands. The current active client still
+requires an explicit credential argument until that orchestration is added.
+See [ROADMAP.md](ROADMAP.md) and [MIGRATION_ASSESSMENT.md](MIGRATION_ASSESSMENT.md).

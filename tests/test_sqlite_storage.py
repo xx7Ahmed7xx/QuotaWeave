@@ -1,11 +1,18 @@
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from quotaweave.adapters import OpenAIRateLimitAdapter
 from quotaweave.core.engine import QuotaEngine
+from quotaweave.domain.evidence import (
+    CollectionMethod,
+    Evidence,
+    EvidenceKind,
+    Measurement,
+    MeasurementKind,
+)
 from quotaweave.domain.models import ObservationSource, QuotaStatus
 from quotaweave.storage.contract import SaveDisposition
 from quotaweave.storage.memory import InMemoryStorage
@@ -239,3 +246,237 @@ def test_concurrent_connections_preserve_all_observations_and_latest_status(tmp_
     with SQLiteStorage(database, read_only=True) as storage:
         assert len(storage.list_observations("p", "r")) == 12
         assert storage.get("p", "r") == observations[-1]
+
+
+def test_scoped_evidence_persistence_duplicate_and_history(tmp_path):
+    database = tmp_path / "evidence.db"
+    evidence = Evidence(
+        provider="OpenAI",
+        resource="model:gpt-test",
+        scope_id="project:one",
+        profile_id="work",
+        kind=EvidenceKind.PROVIDER_REPORTED,
+        method=CollectionMethod.ACTIVE_API,
+        observed_at=datetime(2025, 1, 1, tzinfo=UTC),
+        collected_at=datetime(2025, 1, 1, tzinfo=UTC),
+        confidence=1,
+        measurements=(Measurement("rpm", MeasurementKind.LIMIT, "requests", 60),),
+    )
+    with SQLiteStorage(database) as storage:
+        assert storage.save_evidence(evidence)
+        assert not storage.save_evidence(evidence)
+        assert storage.list_evidence("openai", "model:gpt-test", "project:one") == [evidence]
+        assert storage.list_evidence("openai", "model:gpt-test", "project:two") == []
+    with SQLiteStorage(database, read_only=True) as reopened:
+        assert reopened.list_evidence("openai", "model:gpt-test", "project:one") == [evidence]
+
+
+def test_evidence_conflicts_and_multiple_scopes_are_retained(tmp_path):
+    storage = SQLiteStorage(tmp_path / "evidence.db")
+    base = dict(
+        provider="p",
+        resource="r",
+        kind=EvidenceKind.PROVIDER_REPORTED,
+        method=CollectionMethod.ACTIVE_API,
+        observed_at=datetime(2025, 1, 1, tzinfo=UTC),
+        collected_at=datetime(2025, 1, 1, tzinfo=UTC),
+        confidence=1,
+    )
+    first = Evidence(**base, scope_id="account:a", measurements=(
+        Measurement("rpm", MeasurementKind.LIMIT, "requests", 10),
+    ))
+    conflict = Evidence(**base, scope_id="account:a", measurements=(
+        Measurement("rpm", MeasurementKind.LIMIT, "requests", 20),
+    ))
+    other_scope = Evidence(**base, scope_id="account:b", measurements=(
+        Measurement("rpm", MeasurementKind.LIMIT, "requests", 30),
+    ))
+    assert all(storage.save_evidence(item) for item in (first, conflict, other_scope))
+    assert len(storage.list_evidence("p", "r", "account:a")) == 2
+    assert len(storage.list_evidence("p", "r", "account:b")) == 1
+    storage.close()
+
+
+def test_schema_v1_migrates_without_changing_legacy_history(tmp_path):
+    database = tmp_path / "schema-v1.db"
+    value = status(
+        used=7,
+        observed_at=datetime(2025, 1, 2, tzinfo=UTC),
+        source=ObservationSource.PROVIDER_REPORTED,
+        confidence=1,
+    )
+    older = status(
+        used=2,
+        observed_at=datetime(2025, 1, 1, tzinfo=UTC),
+        source=ObservationSource.ESTIMATED,
+        confidence=0.8,
+    )
+    observation_id = "legacy-stable-id"
+    with sqlite3.connect(database) as connection:
+        connection.executescript(
+            """CREATE TABLE schema_info(singleton INTEGER PRIMARY KEY, version INTEGER NOT NULL);
+               INSERT INTO schema_info VALUES (1, 1);
+               CREATE TABLE observations (
+                 observation_id TEXT PRIMARY KEY, provider TEXT NOT NULL, resource TEXT NOT NULL,
+                 quota_limit INTEGER NOT NULL, used INTEGER NOT NULL, unit TEXT NOT NULL,
+                 observed_at TEXT NOT NULL, source TEXT NOT NULL, confidence REAL NOT NULL,
+                 reset_at TEXT);
+               CREATE TABLE resolved_statuses (
+                 provider TEXT NOT NULL, resource TEXT NOT NULL,
+                 winning_observation_id TEXT NOT NULL REFERENCES observations(observation_id),
+                 resolution_reason TEXT NOT NULL, PRIMARY KEY(provider, resource));
+            """
+        )
+        for current_id, current in ((observation_id, value), ("legacy-older-id", older)):
+            connection.execute(
+                "INSERT INTO observations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (current_id, current.provider, current.resource, current.limit, current.used,
+                 current.unit, current.observed_at.isoformat(timespec="microseconds"),
+                 current.source.value, current.confidence, None),
+            )
+        connection.execute(
+            "INSERT INTO resolved_statuses VALUES (?, ?, ?, ?)",
+            (value.provider, value.resource, observation_id, "fixture winner"),
+        )
+    with SQLiteStorage(database, read_only=True) as old_version:
+        legacy_view = old_version.list_evidence("p", "r", "legacy-unscoped")
+        assert len(legacy_view) == 2
+        assert any(item.measurements[1].value == 7 for item in legacy_view)
+    with SQLiteStorage(database) as migrated:
+        assert migrated.get("p", "r").used == 7
+        migrated_ids = {
+            row[0]
+            for row in migrated._connection.execute(
+                "SELECT observation_id FROM observations"
+            ).fetchall()
+        }
+        assert migrated_ids == {observation_id, "legacy-older-id"}
+        assert migrated._connection.execute(
+            "SELECT version FROM schema_info"
+        ).fetchone()[0] == 2
+        legacy = migrated.list_evidence("p", "r", "legacy-unscoped")
+        assert len(legacy) == 2
+        assert all(item.method == CollectionMethod.LEGACY_UNKNOWN for item in legacy)
+        assert all(item.measurements[0].kind == MeasurementKind.LIMIT for item in legacy)
+        assert all(not migrated.save_evidence(item) for item in legacy)
+
+
+def test_schema_v1_migration_failure_rolls_back_to_v1(tmp_path):
+    database = tmp_path / "broken-v1.db"
+    with sqlite3.connect(database) as connection:
+        connection.executescript(
+            """CREATE TABLE schema_info(singleton INTEGER PRIMARY KEY, version INTEGER NOT NULL);
+               INSERT INTO schema_info VALUES (1, 1);
+               CREATE TABLE observations (
+                 observation_id TEXT PRIMARY KEY, provider TEXT NOT NULL, resource TEXT NOT NULL,
+                 quota_limit INTEGER NOT NULL, used INTEGER NOT NULL, unit TEXT NOT NULL,
+                 observed_at TEXT NOT NULL, source TEXT NOT NULL, confidence REAL NOT NULL,
+                 reset_at TEXT);
+               CREATE TABLE resolved_statuses (
+                 provider TEXT NOT NULL, resource TEXT NOT NULL,
+                 winning_observation_id TEXT NOT NULL, resolution_reason TEXT NOT NULL,
+                 PRIMARY KEY(provider, resource));
+               INSERT INTO observations VALUES
+                 ('bad', 'p', 'r', 10, 2, 'requests', '2025-01-01T00:00:00+00:00',
+                  'invalid-source', 0.5, NULL);
+            """
+        )
+    with pytest.raises(ValueError, match="invalid-source"):
+        SQLiteStorage(database)
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("SELECT version FROM schema_info").fetchone()[0] == 1
+        assert connection.execute(
+            "SELECT count(*) FROM sqlite_master WHERE name = 'evidence_records'"
+        ).fetchone()[0] == 0
+        assert connection.execute("SELECT count(*) FROM observations").fetchone()[0] == 1
+
+
+def test_evidence_history_is_immutable(tmp_path):
+    storage = SQLiteStorage(tmp_path / "evidence.db")
+    evidence = Evidence(
+        provider="p", resource="r", scope_id="s", kind=EvidenceKind.OBSERVED,
+        method=CollectionMethod.MANUAL, observed_at=datetime(2025, 1, 1, tzinfo=UTC),
+        collected_at=datetime(2025, 1, 1, tzinfo=UTC), confidence=0.5,
+    )
+    storage.save_evidence(evidence)
+    with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+        storage._connection.execute("DELETE FROM evidence_records")
+    storage.close()
+
+
+def test_evidence_transaction_rolls_back_if_measurement_insert_fails(tmp_path):
+    storage = SQLiteStorage(tmp_path / "evidence-rollback.db")
+    storage._connection.execute(
+        """CREATE TRIGGER fail_measurement BEFORE INSERT ON measurements
+           BEGIN SELECT RAISE(ABORT, 'forced evidence failure'); END"""
+    )
+    evidence = Evidence(
+        provider="p", resource="r", scope_id="s", kind=EvidenceKind.OBSERVED,
+        method=CollectionMethod.MANUAL, observed_at=datetime(2025, 1, 1, tzinfo=UTC),
+        collected_at=datetime(2025, 1, 1, tzinfo=UTC), confidence=0.5,
+        measurements=(Measurement("used", MeasurementKind.USED, "tokens", 3),),
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="forced evidence failure"):
+        storage.save_evidence(evidence)
+    assert storage.list_evidence("p", "r", "s") == []
+    storage.close()
+
+
+def assessment_evidence(scope_id="project:a", used=95, observed_at=None):
+    return Evidence(
+        provider="p",
+        resource="r",
+        scope_id=scope_id,
+        kind=EvidenceKind.PROVIDER_REPORTED,
+        method=CollectionMethod.RESPONSE_HEADER,
+        observed_at=observed_at or datetime(2025, 1, 1, tzinfo=UTC),
+        collected_at=observed_at or datetime(2025, 1, 1, tzinfo=UTC),
+        confidence=1,
+        measurements=(
+            Measurement("limit", MeasurementKind.LIMIT, "requests", 100),
+            Measurement("used", MeasurementKind.USED, "requests", used),
+        ),
+    )
+
+
+def test_scoped_assessment_persists_rebuilds_and_invalidates_after_new_evidence(tmp_path):
+    database = tmp_path / "assessment.db"
+    with SQLiteStorage(database) as storage:
+        storage.save_evidence(assessment_evidence())
+        storage.save_evidence(assessment_evidence("project:b", used=10))
+        assert storage.get_assessment("p", "r", "project:a") is None
+        assert storage.rebuild_assessments(
+            now=datetime(2025, 1, 1, tzinfo=UTC), max_age=timedelta(minutes=5)
+        ) == 2
+        assessment = storage.get_assessment("p", "r", "project:a")
+        assert assessment.state.value == "limited"
+        assert assessment.max_age == timedelta(minutes=5)
+        assert assessment.limited_at_or_below == 0.1
+        assert len(storage.list_assessments()) == 2
+    with SQLiteStorage(database) as reopened:
+        assert reopened.get_assessment("p", "r", "project:b").state.value == "available"
+        reopened.save_evidence(
+            assessment_evidence(
+                "project:a", used=100, observed_at=datetime(2025, 1, 2, tzinfo=UTC)
+            )
+        )
+        assert reopened.get_assessment("p", "r", "project:a") is None
+
+
+def test_assessment_rebuild_failure_rolls_back_projection_changes(tmp_path):
+    storage = SQLiteStorage(tmp_path / "assessment-rollback.db")
+    storage.save_evidence(assessment_evidence())
+    storage.rebuild_assessments(
+        now=datetime(2025, 1, 1, tzinfo=UTC), max_age=timedelta(minutes=5)
+    )
+    previous = storage.get_assessment("p", "r", "project:a")
+    storage._connection.execute(
+        """CREATE TRIGGER fail_assessment BEFORE INSERT ON assessments
+           BEGIN SELECT RAISE(ABORT, 'forced assessment failure'); END"""
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="forced assessment failure"):
+        storage.rebuild_assessments(
+            now=datetime(2025, 1, 2, tzinfo=UTC), max_age=timedelta(minutes=5)
+        )
+    assert storage.get_assessment("p", "r", "project:a") == previous
+    storage.close()

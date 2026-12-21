@@ -94,3 +94,45 @@
 - Pytest: 66 passed. Ruff: all checks passed. `git diff --check`: passed.
 - Refined the proposal to include explicit provider profiles (proposed versioned JSON metadata), pluggable credential stores, active versus passive provider quota signals, and explicit unsupported/unknown outcomes when a provider exposes no accessible quota data.
 - Added source and confidence distinctions for live endpoint data, dashboard/public documentation, observed usage, and estimated usage; documented freshness, provider-change maintenance, and bounded retry/error-state handling.
+
+## M2 — Provider intelligence foundation (complete)
+
+- Added provider-independent evidence kinds, collection methods, optional typed
+  measurements, freshness evaluation, and assessment value types. Missing
+  measurements remain absent; domain code does not infer live remaining quota.
+- Refined the migration target before code changes. SQLite schema v2 is
+  additive, keeps schema-v1 tables and observation IDs, backfills legacy rows
+  as `legacy-unscoped` evidence with `legacy_unknown` method, and adds
+  immutable scoped evidence/measurement history with explicit-scope queries.
+- Added an active-check parsing port, typed outcomes, bounded retry-delay
+  policy, and a mocked parser for documented OpenAI project configured rate
+  limits. This endpoint reports configuration, not live remaining/usage. No
+  credentials were accessed and no live requests were made.
+- Added a passive evidence adapter around the compatible OpenAI response
+  header parser. It requires explicit profile/scope context.
+- Added an explicit OpenAI project rate-limit client using stdlib HTTP,
+  bounded body/timeout, injected test transport, secret-free typed failures,
+  and bounded retries. The raw credential is supplied only for the call; no
+  live request was made.
+- Added deterministic assessment selection and interpretation. It ranks
+  evidence separately from the legacy status reconciliation policy, applies
+  freshness after authority selection, and leaves limit-only observations
+  unknown.
+- Added a persisted scoped assessment projection with explicit freshness
+  policy, evidence references, reason, and assessment time. New evidence
+  invalidates only its scoped projection; an explicit transactional rebuild
+  reconstructs projections from immutable history.
+- Added HTTP error normalization for auth, missing endpoint, throttling,
+  service outage, and other client errors, including bounded parsing of
+  `Retry-After` seconds/date values.
+- Added `docs/provider-capabilities.md` to distinguish implemented parsers,
+  documented sources awaiting adapters, and source limitations. Anthropic is
+  currently documented as an unimplemented source; no extra provider support
+  is claimed.
+- Final M2 verification: Python 3.13.5, pytest 140 passed, Ruff clean,
+  `git diff --check` passed, `pip check` clean, imports passed, and
+  `scripts/health-check.ps1` passed. All provider checks use fake transports;
+  no live provider request or credential was used.
+- M2 acceptance is complete. Profile-driven SDK orchestration is M3 scope;
+  Anthropic is documented but has no adapter, and unsupported provider
+  surfaces remain explicit in the capability matrix.
