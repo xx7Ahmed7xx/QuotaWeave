@@ -23,8 +23,9 @@ deterministic reconciliation, immutable SQLite observation/evidence history,
 rebuildable assessments, explicit provider profiles and credential references,
 an OpenAI check adapter, the Python SDK, standalone CLI, and standard-library
 local HTTP API over those shared services. Independent routing is implemented
-as a pure advisory decision engine; proxy integrations and the optional
-inference gateway remain later roadmap milestones.
+as a pure advisory decision engine. A provider-independent integration
+contract and optional LiteLLM candidate-filter plugin are implemented; other
+proxy integrations and the optional inference gateway remain later milestones.
 
 ## Approved product scope
 

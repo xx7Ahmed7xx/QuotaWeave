@@ -17,6 +17,20 @@ The tested runtimes are Windows x64. The project metadata declares
 `requires-python = ">=3.11"`; this matrix verifies the listed interpreter
 versions and does not claim tests on every Python micro release or platform.
 
+## Optional LiteLLM integration
+
+The optional `litellm` extra is constrained to `litellm>=1.114.2,<1.115`.
+LiteLLM 1.114.2 was installed from official PyPI in a separate Python 3.13.5
+Windows x64 environment. The integration contract and LiteLLM adapter tests
+passed against the package's actual `litellm.types.router.RoutingContext`.
+The full suite with the optional extra enabled passed (178 tests), including
+construction of a real `litellm.Router(plugins=[...])`; Ruff and `pip check`
+also passed. The project core environment, without the extra, passed 170 tests
+and skipped eight optional integration tests. LiteLLM was absent from the core
+environment and is not a core dependency. Other LiteLLM patch/minor versions,
+Python 3.11/3.12 integration environments, Linux/macOS, proxy YAML loading,
+and a live provider request are not claimed as tested.
+
 ## Build and install evidence
 
 - The declared build requirements remain `setuptools>=68` and `wheel`.

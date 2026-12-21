@@ -66,6 +66,7 @@ class RouteConstraints:
     allowed_localities: frozenset[Locality] = frozenset()
     max_cost_per_unit: Decimal | int | float | None = None
     allow_unknown_availability: bool = False
+    allow_stale_availability: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -128,6 +129,8 @@ def plan_route(
         reasons: list[str] = []
         if item.state not in positive:
             if item.state == AssessmentState.UNKNOWN and constraints.allow_unknown_availability:
+                pass
+            elif item.state == AssessmentState.STALE and constraints.allow_stale_availability:
                 pass
             else:
                 reasons.append(f"availability is {item.state.value}")

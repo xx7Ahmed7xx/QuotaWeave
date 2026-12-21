@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — M0–M5 are complete; the Python SDK, standalone CLI, local HTTP API, and independent route planner are available.
+Early prototype — M0–M6 are complete; the Python SDK, standalone CLI, local HTTP API, independent route planner, and optional LiteLLM routing plugin are available.
 
 ## Design principles
 
@@ -116,6 +116,8 @@ See the [Python compatibility and packaged-install matrix](docs/compatibility.md
 for verified wheel installation results under Python 3.11, 3.12, and 3.13.
 The local HTTP API is documented in [docs/api.md](docs/api.md).
 The advisory, non-executing route planner is documented in [docs/routing.md](docs/routing.md).
+The optional LiteLLM candidate-filter integration and tested version are documented in [docs/litellm-bridge.md](docs/litellm-bridge.md).
+Install its dependency only when needed with `pip install "quotaweave[litellm]"`.
 
 ## License
 

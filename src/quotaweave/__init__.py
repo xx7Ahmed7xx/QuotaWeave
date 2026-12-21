@@ -13,6 +13,12 @@ from quotaweave.routing import (
     RoutePlan,
     plan_route,
 )
+from quotaweave.routing_integration import (
+    ConservativeRoutingIntegration,
+    IntegrationCandidate,
+    IntegrationDecision,
+    RoutingIntegration,
+)
 from quotaweave.storage.memory import InMemoryStorage
 from quotaweave.storage.sqlite import SQLiteStorage
 
@@ -22,8 +28,11 @@ __all__ = [
     "Assessment",
     "CheckRun",
     "CandidateEvaluation",
+    "ConservativeRoutingIntegration",
     "Evidence",
     "InMemoryStorage",
+    "IntegrationCandidate",
+    "IntegrationDecision",
     "LocalAPIServer",
     "Locality",
     "Measurement",
@@ -34,6 +43,7 @@ __all__ = [
     "RouteCandidate",
     "RouteConstraints",
     "RoutePlan",
+    "RoutingIntegration",
     "SQLiteStorage",
     "plan_route",
     "__version__",

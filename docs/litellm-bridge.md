@@ -1,6 +1,9 @@
-# Proposed LiteLLM bridge
+# LiteLLM bridge
 
-**Status: approved product area; detailed integration design is not implemented.**
+**Status: M6 implemented for LiteLLM 1.114.2.** The provider-independent
+contract and optional routing-plugin adapter are implemented and contract
+tested. LiteLLM remains optional. This document preserves future bridge
+directions and records the current integration's limits.
 
 ## Goal
 
@@ -29,24 +32,61 @@ multiple credentials can share an organization-level limit.
    the observation time to the appropriate QuotaWeave adapter. The adapter
    emits normalized observations; SQLite retains history and resolves current
    status.
-4. Before a later request is routed, a LiteLLM integration reads the candidate
-   deployments' known quota states, removes or deprioritizes those that are
-   unavailable under the selected policy, then applies configured order or
-   ranking to the remaining candidates.
-5. The integration records a concise routing reason: candidates considered,
-   their known/unknown availability, selected deployment, and fallback cause.
-   It must never include credentials or raw provider headers in logs.
-6. LiteLLM still executes the request and owns retries, cooldowns, and
+4. Before a later request is routed, the optional LiteLLM routing plugin maps
+   `RoutingContext.candidate_models` through an explicit non-secret candidate
+   signal mapping. It removes candidates only for explicit exhausted quota or
+   explicit caller constraints and publishes the QuotaWeave rank order,
+   evidence, scope, freshness, and reasons in `context.signals`.
+5. LiteLLM's native selection strategy still chooses among retained
+   candidates. Its plugin API filters candidates but does not accept an
+   ordering preference. QuotaWeave rank/explanation signals are observable and
+   available for future consumers; they do not replace LiteLLM weights or
+   priority. If all mapped candidates are exhausted, the plugin preserves the
+   original pool so native health, cooldown, retry, and fallback behavior can
+   proceed.
+6. The integration records candidate-level routing reasons and applied policy.
+   The plugin cannot know which deployment LiteLLM ultimately selects or why
+   native execution falls back. It must never include credentials or raw
+   provider headers in signals/logs.
+7. LiteLLM still executes the request and owns retries, cooldowns, and
    fallbacks. QuotaWeave's signal is advisory; provider errors remain the
    final runtime check.
 
-LiteLLM documents routing plugins that filter candidate models and custom
-strategies that replace a pick. The integration point must be selected and
-contract-tested against the exact LiteLLM version being supported; replacing
-the whole pick could bypass built-in filtering or selection behavior.
-[Routing strategies and plugins](https://docs.litellm.ai/docs/router/learn/strategies)
-and [deployment ordering](https://docs.litellm.ai/docs/routing) are the current
-reference points.
+The implementation uses the documented async routing plugin contract and was
+tested against LiteLLM 1.114.2 on Python 3.13.5/Windows x64. See
+[`routing.md`](routing.md) and [`compatibility.md`](compatibility.md). Official
+references: [Routing Plugins](https://docs.litellm.ai/docs/routing_plugins) and
+[Strategies and routing groups](https://docs.litellm.ai/docs/router/learn/strategies).
+
+## Implemented adapter
+
+Install the optional package extra with `pip install "quotaweave[litellm]"`.
+Construct `LiteLLMQuotaWeavePlugin` with an explicit map from exact
+`RoutingContext.candidate_models` IDs (provider/model identifiers) to
+provider-independent `RouteCandidate` snapshots. Do not put API credentials
+in this map. Configure the instance in `Router(plugins=[plugin])` for the
+LiteLLM Python SDK. This adapter has not been verified as a Proxy YAML plugin;
+the current LiteLLM docs limit Proxy YAML routing plugins to the complexity
+auto-router configuration surface.
+
+The adapter calls the core `RoutingIntegration` contract and M5 planner. It
+excludes explicit `exhausted` status and caller-supplied hard constraints.
+Unknown, stale, unsupported, temporary/auth check failures, and unmapped new
+deployments are retained. If every candidate is marked exhausted, the
+original pool is retained (fail open); LiteLLM remains the authority for its
+own operational health and fallback behavior. The plugin's `quotaweave`
+signal includes preference, rank IDs, retained/excluded IDs, per-candidate
+state/evidence/scope/freshness/reasons, and unmapped IDs. It contains no
+credential or raw request data.
+
+LiteLLM plugins run only on async Router entry points in the supported
+version; synchronous calls are not supported by this adapter. LiteLLM docs
+also state that candidate filtering is include/exclude only and that an empty
+plugin pool aborts. QuotaWeave therefore preserves the original pool when
+quota-only exhaustion would otherwise remove every candidate. The plugin does
+not apply QuotaWeave soft ordering to LiteLLM selection. A future custom
+routing-strategy adapter may consume the same decision contract, but it is
+explicitly outside M6.
 
 ## Proposed provider profile configuration
 
@@ -178,25 +218,27 @@ than silently assuming per-key limits.
 - Free versus paid tier is account metadata, not inferable from generic
   rate-limit headers. Do not guess it from limit size.
 
-## Decisions still needed before implementation
+## Deferred bridge work
 
-1. Supported LiteLLM integration mode and pinned/tested version range.
-2. Deployment identity and mapping of provider, model group, credential
+1. Deployment identity and mapping of provider, model group, credential
    reference, and provider quota scope.
-3. Whether the first release observes only normal responses or also polls
+2. Whether a future release observes only normal responses or also polls
    documented provider quota endpoints.
-4. Unknown/stale-state policy, threshold semantics, and how ranking interacts
-   with LiteLLM ordering, weights, retries, and fallbacks.
-5. Concurrency behavior and whether any reservation mechanism is needed.
-6. Final profile JSON schema, supported credential-store backends, and how the
-   bridge accesses deployment metadata without exposing credential values.
-7. Data-source freshness thresholds, documentation/dashboard data lifecycle,
-   adapter update ownership, and retry/backoff policy.
-8. Routing log/event schema and redaction tests.
+3. Provider-specific freshness thresholds and documented source update policy.
+4. Concurrency behavior and whether any reservation mechanism is needed.
+5. Final profile JSON schema and how provider scope maps to deployment IDs
+   without exposing credential values.
+6. Routing audit retention and additional redaction tests for future logging.
+7. Supported version ranges for additional proxy integrations.
+8. How a later direct LiteLLM custom-strategy adapter can safely consume M5
+   ranking while preserving LiteLLM checks and fallback behavior.
 
 ## Current status
 
-The current QuotaWeave OpenAI adapter parses caller-supplied response headers.
-It does not read environment variables or `.env`, discover keys, poll quota
-endpoints, identify observations per key/deployment, connect to LiteLLM, or
-influence routing. The CLI only inspects an existing SQLite database.
+The M6 LiteLLM async routing plugin and generic integration contract are
+implemented. The plugin does not observe response headers yet, does not poll
+quota endpoints, does not load proxy configuration or credentials, and does
+not apply QuotaWeave's soft ranking to LiteLLM's native selector. It receives
+only non-secret candidate IDs and caller-supplied QuotaWeave route snapshots.
+The CLI still does not discover LiteLLM files or runtime state. Provider data
+collection and the future inference gateway remain separate concerns.

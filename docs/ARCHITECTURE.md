@@ -11,6 +11,7 @@
 - `application.QuotaWeave` is the shared SDK/CLI facade for explicit profiles, credentials, provider checks, status, evidence, and assessments. The CLI uses read-only SQLite for inspection commands and writable SQLite only for check persistence and assessment rebuilds.
 - `api.LocalAPIServer` exposes versioned local JSON endpoints over the same application facade. It uses only the standard library and rejects non-loopback binds because it does not provide TLS. Optional bearer authentication protects local endpoints.
 - `routing` ranks explicit deployment candidates using availability assessments and user constraints. It is advisory and never executes inference or reserves quota.
+- `routing_integration` defines a provider-independent candidate translation, evaluation, and filtering contract. The first optional implementation is `integrations.litellm`; it filters only explicit hard constraints, publishes ranking/explanation signals, and leaves native selection and execution to LiteLLM.
 - `profiles` stores versioned non-secret provider metadata in an explicitly selected JSON file.
 - `credentials.SystemCredentialStore` delegates secret storage to a strict allowlist of platform-native keyring backends; environment variables may be referenced for headless deployment injection.
 
@@ -25,6 +26,8 @@ The following module boundaries cover implemented services and approved future m
 - `adapters.providers`: active provider quota/account checks and passive response observation, each declaring supported methods, dimensions, scopes, auth requirements, and error behavior.
 - `adapters.proxies`: optional integration boundaries for LiteLLM and other proxies. These provide observations/signals without taking ownership of proxy request execution.
 - `routing`: independent eligibility, constraints, ranking, and explainable route plans. It has no dependency on inference gateway code.
+- `routing_integration`: a host-neutral contract that accepts opaque platform candidate IDs plus optional QuotaWeave route signals and returns a route plan, retained/excluded IDs, explanation, and fail-open state. It has no platform SDK dependency.
+- `integrations.litellm`: optional `litellm` extra adapter. The SDK routing plugin implements LiteLLM's async `run(RoutingContext) -> RoutingContext` interface. It does not enter LiteLLM's model execution or credentials.
 - `storage`: protocols plus in-memory and SQLite implementations. Credentials never enter quota storage. Redis is an optional implementation for distributed state/coordination.
 - `interfaces.sdk`, `interfaces.cli`, and `interfaces.api`: thin entrypoints over the same application services.
 - `gateway` (later optional extra): request execution, provider/local inference calls, streaming, timeouts, and execution retries. It consumes routing plans; routing never imports gateway.
@@ -110,6 +113,27 @@ remote cleartext access is prohibited. A local bearer token can be supplied
 through a named environment reference. Requests are not logged, bodies are
 bounded to 64 KiB, and raw provider credentials never enter API payloads.
 
+## Proxy routing integration boundary
+
+The provider-independent `RoutingIntegration` contract and M5 planner own
+eligibility, rank order, and explanations. A platform adapter translates its
+candidate identifiers to optional `RouteCandidate` values and translates the
+decision back to the platform's allowed filtering surface. The LiteLLM
+adapter targets the SDK's routing-plugin contract (tested with LiteLLM
+1.114.2). It removes candidates with explicit exhausted quota or failed
+caller-supplied hard constraints, and publishes ranked IDs plus evidence,
+scope, freshness, and reasons under `context.signals["quotaweave"]`.
+
+LiteLLM's plugin API is an include/exclude filter, not a rank selector. The
+native LiteLLM strategy still selects among retained candidates; QuotaWeave's
+ranking is observable through signals but does not reorder LiteLLM's native
+weights or priorities. Unknown, stale, unsupported, and failed quota checks,
+and new/unmapped deployments, remain available to LiteLLM. If every known
+candidate is exhausted, the plugin preserves the original pool so native
+health checks, cooldowns, retries, and fallbacks remain responsible for
+execution. A later strategy adapter can consume the same provider-independent
+decision contract without changing the core. See `docs/litellm-bridge.md`.
+
 ## Boundaries and limitations
 
-The current engine remains independent of SQLite. The SQLite connection is synchronous and serializes operations across threads with a reentrant lock; external processes still coordinate through SQLite transactions. The v2 schema has profile/scope metadata but no profile foreign-key integration or scoped `QuotaStorage` status projection. Retention controls and resolution-event audit logs are absent. In-memory evidence history lasts only for the process lifetime. Proxy integrations and the optional gateway remain future milestones. Routing plans are advisory and do not reserve provider quota. Scope IDs are treated as opaque, trimmed values and preserve case; provider/resource identifiers are normalized case-insensitively. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.
+The current engine remains independent of SQLite. The SQLite connection is synchronous and serializes operations across threads with a reentrant lock; external processes still coordinate through SQLite transactions. The v2 schema has profile/scope metadata but no profile foreign-key integration or scoped `QuotaStorage` status projection. Retention controls and resolution-event audit logs are absent. In-memory evidence history lasts only for the process lifetime. Additional proxy adapters and the optional gateway remain future milestones. Routing plans are advisory and do not reserve provider quota. Scope IDs are treated as opaque, trimmed values and preserve case; provider/resource identifiers are normalized case-insensitively. See `docs/MIGRATION_ASSESSMENT.md` before domain or schema work.

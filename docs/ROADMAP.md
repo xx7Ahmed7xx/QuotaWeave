@@ -1,7 +1,7 @@
 # Approved roadmap
 
-All milestones are ordered by dependency. M0–M5 are complete; M6, proxy
-integrations, is next. The current implementation is a
+All milestones are ordered by dependency. M0–M6 are complete; M7, the optional
+inference gateway, is next. The current implementation is a
 foundation only; future scope below is approved by the product mandate, not a
 claim that it has shipped.
 
@@ -153,6 +153,11 @@ Support local models and online providers. Do not execute inference requests.
 
 ## M6 — LiteLLM and other proxy integrations
 
+**Status: complete for LiteLLM 1.114.2.** A provider-independent integration
+contract is implemented, with an optional LiteLLM routing plugin that
+preserves host-native selection and execution. Other platforms remain future
+integrations.
+
 Add optional integrations that connect stable proxy deployment identities to
 profiles and provide observations/routing signals. Proxies retain request
 execution, credentials, retries, cooldowns, and fallback behavior.
@@ -162,6 +167,16 @@ execution, credentials, retries, cooldowns, and fallback behavior.
 - Each supported proxy/version is explicitly documented and contract-tested.
 - Integrations use documented extension points and do not rely on undocumented
   internals or extract raw keys from process memory.
+- The LiteLLM adapter implements the documented async routing plugin surface
+  and is tested against the exact optional integration dependency version
+  recorded in `docs/litellm-bridge.md` and `docs/compatibility.md`.
+- QuotaWeave publishes ranking/explanation signals and applies hard filters
+  only for explicit exhaustion or explicit constraints; LiteLLM continues
+  native selection, cooldowns, request execution, retries, and fallbacks.
+- Unknown, stale, unsupported, failed, or unmapped quota signals preserve the
+  host candidate pool. An all-exhausted pool fails open to native host policy.
+- No custom routing-strategy selection, other proxy adapter, or gateway is
+  included in M6.
 - Mocked end-to-end tests cover observations, correlation, decisions/logging,
   errors, and redaction.
 - Integration dependencies are optional and absent from core installs.

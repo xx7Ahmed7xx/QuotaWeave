@@ -215,3 +215,11 @@
 - Added a pure route planner with immutable candidates, constraints, per-candidate evaluations, stable ranked alternatives, and deterministic rejection explanations. Supported preferences are priority, cost, and locality; unknown availability requires explicit opt-in, while stale and failure states remain ineligible.
 - Plan evaluations preserve candidate evidence/scope references and freshness labels. Plans remain advisory and do not reserve quota or execute requests.
 - Verification: full pytest suite — 164 passed; Ruff passed; `pip check` found no broken requirements; `git diff --check` passed. Existing HTTP tests ran with authorized loopback access. No live provider calls were made.
+
+## M6 — Provider-independent routing integration and LiteLLM plugin (complete)
+
+- Added `RoutingIntegration`, `IntegrationCandidate`, and `IntegrationDecision` in core. The contract carries opaque host IDs, optional M5 route signals, ranked plans, retained/excluded IDs, explanation, and fail-open state.
+- Added an optional `litellm` extra constrained to `>=1.114.2,<1.115`. The isolated environment used official PyPI LiteLLM 1.114.2 with Python 3.13.5. The adapter implements the documented async routing plugin contract against the package's actual `RoutingContext` and was accepted by `litellm.Router(plugins=[...])`.
+- The plugin filters explicit quota exhaustion and configured hard constraints, publishes ranked candidate/evidence/scope/freshness explanations in `context.signals`, and leaves native LiteLLM selection, health/cooldown, request execution, retries, and fallbacks intact. Unknown, stale, failed, unsupported, and unmapped candidates remain. An all-exhausted pool fails open to native host policy. No inference request was sent.
+- Full suite with optional extra: 178 passed. Core-only suite: 170 passed, eight optional tests skipped. Ruff passed in both environments; `pip check` and `git diff --check` passed. Optional LiteLLM integration coverage is verified on Python 3.13.5/Windows x64; 3.11/3.12 and non-Windows integration environments remain unverified.
+- No LiteLLM runtime dependency was added to core. M7 inference gateway, custom-strategy selection, other proxy adapters, and proxy YAML deployment coverage remain deferred.

@@ -120,3 +120,19 @@ excluded unless the caller opts in; stale and failure states remain excluded.
 Plans explain selection and rejection but do not execute requests, reserve
 quota, query assessment storage, or guarantee freshness. Proxy/gateway
 integrations own execution and must treat plans as advisory signals.
+
+## D-021: Proxy integrations filter while hosts execute
+
+Keep a provider-independent routing integration contract that translates
+platform candidate IDs to QuotaWeave route signals and returns eligibility,
+ranked alternatives, and explanations. The first LiteLLM integration uses its
+async routing plugin, the documented candidate filter. It removes candidates
+only for explicit exhausted quota or explicit caller constraints, publishes
+QuotaWeave ranking/explanation signals, and leaves native weights, priority,
+health/cooldown handling, selection, execution, retries, and fallbacks to
+LiteLLM. Unknown, stale, unsupported, failed, and unconfigured signals do not
+hard-filter. If every mapped candidate is exhausted, fail open to preserve
+LiteLLM's native behavior. The core does not depend on LiteLLM. A direct
+custom-routing-strategy adapter may later consume the same contract, but is
+not part of this milestone. Other proxies and the inference gateway remain
+deferred.

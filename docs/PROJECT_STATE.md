@@ -2,8 +2,8 @@
 
 ## Current branch and milestone
 
-The working branch is `main`. M0–M5 are implemented and verified; M5's
-milestone commit is pending.
+The working branch is `main`. M0–M5 are committed and verified. M6 is
+implemented and verified; LiteLLM integration results are recorded below.
 
 ## Implemented and verified before current M2 work
 
@@ -75,5 +75,19 @@ applied preference, and rejection reasons. It is advisory and does not reserve
 quota or execute inference. Full suite: 164 passed; Ruff and `pip check` clean.
 The suite used authorized loopback access for existing API tests. No live
 provider calls were made. See [routing.md](routing.md).
+
+## M6 — LiteLLM routing integration complete
+
+The provider-independent `RoutingIntegration` contract evaluates host
+candidate IDs through M5 plans. The optional LiteLLM adapter implements its
+documented async routing-plugin surface and is constrained to LiteLLM
+1.114.2's compatible range. Explicit exhausted quota and caller constraints
+may filter; unknown, stale, failed, unsupported, and unmapped candidates stay
+in the pool. All-exhausted pools fail open. LiteLLM retains native selection,
+health/cooldown, execution, retry, and fallback control. Optional integration
+tests ran against actual `RoutingContext` and `Router` behavior. Full suite,
+with optional extra: 178 passed. Core-only suite: 170 passed, eight optional
+tests skipped. Ruff, `pip check`, and diff check passed. No provider request
+was sent.
 
 See [ROADMAP.md](ROADMAP.md) and [MIGRATION_ASSESSMENT.md](MIGRATION_ASSESSMENT.md).

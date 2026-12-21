@@ -26,6 +26,7 @@ dev = [
     "pytest-asyncio>=0.24",
     "ruff>=0.9"
 ]
+litellm = ["litellm>=1.114.2,<1.115"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
