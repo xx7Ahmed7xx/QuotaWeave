@@ -1,7 +1,7 @@
 # Approved roadmap
 
-All milestones are ordered by dependency. M0–M4 are complete; M5, the
-independent routing engine, is next. The current implementation is a
+All milestones are ordered by dependency. M0–M5 are complete; M6, proxy
+integrations, is next. The current implementation is a
 foundation only; future scope below is approved by the product mandate, not a
 claim that it has shipped.
 
@@ -129,6 +129,11 @@ health, and error contracts. No second intelligence engine.
 
 ## M5 — Independent routing decision engine
 
+**Status: complete.** The pure route planner ranks explicit candidates using
+assessment state, capability, locality, cost, and priority constraints. It
+returns stable ranked alternatives and candidate-specific rejection reasons;
+it does not execute inference or reserve quota.
+
 Add deployment candidates, eligibility constraints, ranking, user
 preferences, cost/capability/locality inputs, and explainable route plans.
 Support local models and online providers. Do not execute inference requests.
@@ -143,6 +148,8 @@ Support local models and online providers. Do not execute inference requests.
   scope, freshness, and applied policy.
 - Concurrent/stale quota checks cannot be represented as guaranteed
   reservations.
+- Route plans explicitly state that availability is advisory and provide the
+  selected candidate, ranking, and reasons for rejected candidates.
 
 ## M6 — LiteLLM and other proxy integrations
 

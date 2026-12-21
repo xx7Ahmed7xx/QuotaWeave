@@ -209,3 +209,9 @@
   explicit fresh pytest base directory and authorized loopback access. No
   external provider request was made. No web framework or runtime dependency
   was added.
+
+## M5 — Independent routing (complete)
+
+- Added a pure route planner with immutable candidates, constraints, per-candidate evaluations, stable ranked alternatives, and deterministic rejection explanations. Supported preferences are priority, cost, and locality; unknown availability requires explicit opt-in, while stale and failure states remain ineligible.
+- Plan evaluations preserve candidate evidence/scope references and freshness labels. Plans remain advisory and do not reserve quota or execute requests.
+- Verification: full pytest suite — 164 passed; Ruff passed; `pip check` found no broken requirements; `git diff --check` passed. Existing HTTP tests ran with authorized loopback access. No live provider calls were made.

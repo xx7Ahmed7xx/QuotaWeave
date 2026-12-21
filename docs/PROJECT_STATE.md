@@ -2,8 +2,8 @@
 
 ## Current branch and milestone
 
-The working branch is `main`. M0–M3 are committed and verified. M4 local HTTP
-service/API is complete and verified; its milestone commit is pending.
+The working branch is `main`. M0–M5 are implemented and verified; M5's
+milestone commit is pending.
 
 ## Implemented and verified before current M2 work
 
@@ -65,5 +65,15 @@ Verification: `pytest -q` — 155 passed; Ruff clean; `pip check` clean; and
 `git diff --check` passed. API integration tests used a fresh explicit
 `--basetemp` and authorized loopback access. No external provider request was
 made. See [api.md](api.md).
+
+## M5 — Independent routing complete
+
+The pure route planner filters candidate snapshots by assessment state and
+explicit constraints, ranks eligible candidates deterministically, and
+returns per-candidate evaluations preserving evidence, scope, freshness, the
+applied preference, and rejection reasons. It is advisory and does not reserve
+quota or execute inference. Full suite: 164 passed; Ruff and `pip check` clean.
+The suite used authorized loopback access for existing API tests. No live
+provider calls were made. See [routing.md](routing.md).
 
 See [ROADMAP.md](ROADMAP.md) and [MIGRATION_ASSESSMENT.md](MIGRATION_ASSESSMENT.md).

@@ -4,7 +4,7 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — M0–M4 are complete; the Python SDK, standalone CLI, and local HTTP API are available.
+Early prototype — M0–M5 are complete; the Python SDK, standalone CLI, local HTTP API, and independent route planner are available.
 
 ## Design principles
 
@@ -115,6 +115,7 @@ endpoint returns configured limits, not live used/remaining quota.
 See the [Python compatibility and packaged-install matrix](docs/compatibility.md)
 for verified wheel installation results under Python 3.11, 3.12, and 3.13.
 The local HTTP API is documented in [docs/api.md](docs/api.md).
+The advisory, non-executing route planner is documented in [docs/routing.md](docs/routing.md).
 
 ## License
 

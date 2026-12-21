@@ -109,3 +109,14 @@ name of an environment variable holding the token. Profiles may expose
 credential references but never credential values. Request bodies are capped
 at 64 KiB and request data is not logged. Remote access requires a separately
 configured TLS proxy or secure tunnel outside this API server.
+
+## D-020: Initial routing is advisory and explicit
+
+The first routing engine is a pure provider-independent function over explicit
+candidate snapshots. It filters by supplied assessment state, capabilities,
+locality, and cost constraints, then applies deterministic priority, cost, or
+locality ordering with stable candidate-ID tie breaks. Unknown availability is
+excluded unless the caller opts in; stale and failure states remain excluded.
+Plans explain selection and rejection but do not execute requests, reserve
+quota, query assessment storage, or guarantee freshness. Proxy/gateway
+integrations own execution and must treat plans as advisory signals.

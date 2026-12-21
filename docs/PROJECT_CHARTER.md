@@ -22,9 +22,9 @@ The implemented foundation includes normalized quota and evidence models,
 deterministic reconciliation, immutable SQLite observation/evidence history,
 rebuildable assessments, explicit provider profiles and credential references,
 an OpenAI check adapter, the Python SDK, standalone CLI, and standard-library
-local HTTP API over those shared services. Independent
-routing, proxy integrations, and the optional inference gateway remain later
-roadmap milestones.
+local HTTP API over those shared services. Independent routing is implemented
+as a pure advisory decision engine; proxy integrations and the optional
+inference gateway remain later roadmap milestones.
 
 ## Approved product scope
 
