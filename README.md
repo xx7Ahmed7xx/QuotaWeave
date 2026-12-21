@@ -117,10 +117,11 @@ for verified wheel installation results under Python 3.11, 3.12, and 3.13.
 The local HTTP API is documented in [docs/api.md](docs/api.md).
 The advisory, non-executing route planner is documented in [docs/routing.md](docs/routing.md).
 The optional LiteLLM candidate-filter integration and tested version are documented in [docs/litellm-bridge.md](docs/litellm-bridge.md).
-Install its dependency only when needed with `pip install "quotaweave[litellm]"`.
+From the project checkout, install it only when needed with
+`python -m pip install -e ".[litellm]"`.
 The separate OpenAI-compatible inference gateway is documented in
 [docs/gateway.md](docs/gateway.md). Install it only when needed with
-`pip install "quotaweave[gateway]"`.
+`python -m pip install -e ".[gateway]"` from the project checkout.
 
 ## License
 

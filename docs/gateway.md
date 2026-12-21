@@ -4,10 +4,10 @@ The gateway is an optional execution layer for applications that want
 QuotaWeave to execute an already-planned inference route. It is not required
 by the core, SDK, CLI, API, routing engine, or LiteLLM integration.
 
-Install the extra in the active environment:
+From the project checkout, install the extra in the active environment:
 
 ```powershell
-python -m pip install "quotaweave[gateway]"
+python -m pip install -e ".[gateway]"
 ```
 
 ## Basic use
