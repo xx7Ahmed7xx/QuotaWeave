@@ -70,13 +70,23 @@ versions are rejected without mutation. Each new evidence insert and its
 measurements commit together. Assessment rebuild commits as a transaction and
 never changes evidence history.
 
-The current tests construct schema-v1 fixtures in temporary files. Add a
-fixture captured from an actual schema-v1 database during release acceptance.
-Compare v1 observation IDs, counts, values, timestamps, winners, and reasons
-before and after migration; inject failure at migration and save stages; reopen
-migrated files; verify idempotency, history retention, and credential exclusion. Ambiguity
-handling is not applicable to the current explicit-scope evidence read API;
-any future unscoped resolver must fail on ambiguity. Document
+## Validation evidence and limitation
+
+The repository's migration tests use explicitly synthetic temporary databases
+that match the documented schema-v1 columns, checks, lookup index, resolved
+status primary/foreign key, and observation immutability triggers. They verify preservation of
+observation IDs, row values, timestamps, observation counts, resolved winner
+IDs and reasons, and exercise rollback and reopen behavior. The test fixture is
+not represented as a database captured from an installed release.
+
+QuotaWeave has only been developed and tested locally; no earlier installed
+version with real quota observations is known to exist. Therefore migration
+from an actual historical installation has not been independently verified.
+The synthetic tests provide schema-contract validation only. Do not claim
+real-world legacy migration compatibility until a genuine, sanitized database
+from a prior installation becomes available. Ambiguity handling is not
+applicable to the current explicit-scope evidence read API; any future
+unscoped resolver must fail on ambiguity. For an actual user database, use
 `backup -> migrate -> validate -> reopen`.
 
 ## M2 implementation boundary

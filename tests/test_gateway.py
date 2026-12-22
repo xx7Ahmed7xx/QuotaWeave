@@ -51,6 +51,7 @@ async def test_complete_applies_transforms_and_redacts_credentials_from_result()
         )
         result = await gateway.complete(route(candidate("a")), {"messages": []})
         assert result.candidate_id == "a"
+        assert result.fallback_used is False
         assert result.response["transformed"] is True
         assert result.attempts[-1].outcome == "success"
         assert seen[0][0] == "Bearer dummy-inference-key"
@@ -58,6 +59,69 @@ async def test_complete_applies_transforms_and_redacts_credentials_from_result()
         assert "dummy-inference-key" not in repr(result)
     finally:
         await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_selected_candidate_resource_overrides_caller_model():
+    seen = []
+    backend, client = adapter(
+        lambda request: (seen.append(request.read()) or httpx.Response(200, json={"ok": True}))
+    )
+    try:
+        await QuotaWeaveGateway({"deployment-id": backend}).complete(
+            route(
+                RouteCandidate(
+                    "deployment-id", "openai", "selected-model", AssessmentState.AVAILABLE
+                )
+            ),
+            {"model": "caller-model", "messages": []},
+        )
+        assert b'"model":"selected-model"' in seen[0]
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_invalid_gateway_candidate_falls_back_and_reports_missing_adapter():
+    backend, client = adapter(lambda _request: httpx.Response(200, json={"ok": True}))
+    try:
+        plan = route(
+            RouteCandidate(
+                "missing", "openai", "not-mapped", AssessmentState.AVAILABLE, priority=0
+            ),
+            RouteCandidate(
+                "good", "openai", "good-model", AssessmentState.AVAILABLE, priority=1
+            ),
+        )
+        assert [item.candidate_id for item in plan.ranked] == ["missing", "good"]
+        result = await QuotaWeaveGateway({"good": backend}).complete(
+            plan,
+            {"model": "caller-model"},
+        )
+        assert result.candidate_id == "good"
+        assert result.fallback_used
+        assert result.attempts[0].outcome == "adapter_unavailable"
+    finally:
+        await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_all_candidates_without_adapters_raise_with_each_diagnostic():
+    plan = route(
+        RouteCandidate(
+            "missing-a", "openai", "model-a", AssessmentState.AVAILABLE, priority=0
+        ),
+        RouteCandidate(
+            "missing-b", "openai", "model-b", AssessmentState.AVAILABLE, priority=1
+        ),
+    )
+    with pytest.raises(GatewayExecutionError) as raised:
+        await QuotaWeaveGateway({}).complete(plan, {"messages": []})
+
+    assert [(item.candidate_id, item.attempt, item.outcome) for item in raised.value.attempts] == [
+        ("missing-a", 0, "adapter_unavailable"),
+        ("missing-b", 0, "adapter_unavailable"),
+    ]
 
 
 @pytest.mark.asyncio

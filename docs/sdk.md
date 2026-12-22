@@ -4,6 +4,11 @@
 explicit profile and storage dependencies; it does not search for configuration
 or credentials.
 
+The SDK exposes `QuotaStatus.utilization` as `None` when the limit is zero and
+usage is positive, because the ratio is undefined. `remaining` is zero and
+`overage` reports the positive excess. API and CLI JSON represent this value as
+`null`.
+
 ## Configure an OpenAI project check
 
 The current OpenAI active endpoint returns configured project/model rate

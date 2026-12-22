@@ -61,6 +61,29 @@ def test_profile_settings_allow_non_secret_token_measurements():
         ProviderProfile("local-model", "ollama", settings={"auth_token": "secret"})
 
 
+def test_profile_settings_are_defensively_copied_and_immutable():
+    settings = {"region": "global", "nested": {"mode": "safe"}}
+    profile = ProviderProfile("p", "provider", settings=settings)
+    settings["region"] = "changed"
+    settings["nested"]["mode"] = "changed"
+    assert profile.settings["region"] == "global"
+    assert profile.settings["nested"]["mode"] == "safe"
+    with pytest.raises(TypeError):
+        profile.settings["region"] = "changed"
+    with pytest.raises(TypeError):
+        profile.settings["nested"]["mode"] = "changed"
+
+
+def test_profile_serialization_revalidates_mutated_secret_shaped_fields(tmp_path):
+    profile = ProviderProfile("p", "provider", settings={"region": "global"})
+    object.__setattr__(profile, "settings", {"nested": {"api_key": "sentinel-only"}})
+    with pytest.raises(ProfileConfigError, match="credential values"):
+        ProfileConfig((profile,)).to_dict()
+    with pytest.raises(ProfileConfigError, match="credential values"):
+        ProfileFile(tmp_path / "should-not-be-created.json").save(ProfileConfig((profile,)))
+    assert not (tmp_path / "should-not-be-created.json").exists()
+
+
 def test_profile_settings_reject_known_key_shapes_and_secret_url_userinfo():
     with pytest.raises(ProfileConfigError, match="credential values"):
         ProviderProfile("openai-personal", "openai", settings={"endpoint": "https://u:p@host"})

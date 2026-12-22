@@ -28,6 +28,8 @@ quotaweave credential set --config .\quotaweave-profiles.json --profile openai-w
 exits with code 1 when the key is absent. `history` returns all unique retained
 observations for that normalized key. Output is JSON. Invalid, missing, or
 unsupported databases produce a concise error on stderr and exit with code 2.
+For a zero limit with positive usage, the `utilization` field is JSON `null`
+(undefined); `overage` continues to report the amount above the limit.
 
 Quota inspection commands do not initialize databases or perform writes. The
 profile commands write non-secret metadata. Credential commands prompt without

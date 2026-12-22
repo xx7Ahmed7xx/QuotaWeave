@@ -1,5 +1,7 @@
 import json
 from datetime import UTC, datetime, timedelta
+from io import BytesIO
+from urllib.error import HTTPError
 
 import pytest
 
@@ -14,6 +16,7 @@ from quotaweave.adapters import (
     RetryPolicy,
     normalize_http_failure,
 )
+from quotaweave.adapters import http as http_module
 from quotaweave.adapters.http import JsonHttpResponse
 from quotaweave.domain.evidence import (
     AssessmentState,
@@ -22,6 +25,42 @@ from quotaweave.domain.evidence import (
     MeasurementKind,
     assess_evidence,
 )
+
+
+@pytest.mark.parametrize(
+    ("source_url", "redirect_url"),
+    [
+        ("https://provider.example/rate", "https://provider.example/new-rate"),
+        ("https://provider.example/rate", "https://attacker.example/collect"),
+    ],
+)
+def test_urllib_transport_rejects_same_and_cross_origin_redirects(
+    monkeypatch, source_url, redirect_url
+):
+    captured = {}
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            captured["request"] = request
+            captured["timeout"] = timeout
+            handler = captured["handler"]
+            redirected = handler.redirect_request(
+                request, BytesIO(b""), 302, "Found", {}, redirect_url
+            )
+            assert redirected is None
+            raise HTTPError(source_url, 302, "redirect rejected", {}, BytesIO(b""))
+
+    def fake_build_opener(handler):
+        captured["handler"] = handler
+        return FakeOpener()
+
+    monkeypatch.setattr(http_module, "build_opener", fake_build_opener)
+    response = http_module.UrllibJsonTransport().get(
+        source_url, headers={"Authorization": "Bearer test-only-placeholder"}, timeout=1
+    )
+    assert response.status_code == 302
+    assert captured["request"].get_header("Authorization") == "Bearer test-only-placeholder"
+    assert captured["timeout"] == 1
 
 
 def test_openai_admin_adapter_parses_configured_limits_without_usage():

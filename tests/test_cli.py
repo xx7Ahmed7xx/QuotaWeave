@@ -21,17 +21,23 @@ from quotaweave.profiles import CredentialReference, ProfileConfig, ProfileFile,
 from quotaweave.storage.sqlite import SQLiteStorage
 
 
-def status(provider="openai", resource="requests_per_window", used=7):
+def status(provider="openai", resource="requests_per_window", used=7, limit=60):
     return QuotaStatus(
         provider=provider,
         resource=resource,
-        limit=60,
+        limit=limit,
         used=used,
         unit="requests",
         observed_at=datetime(2025, 3, 1, tzinfo=UTC),
         source=ObservationSource.PROVIDER_REPORTED,
         confidence=1.0,
     )
+
+
+def test_zero_limit_positive_usage_cli_record_serializes_as_json_null():
+    record = cli._status_record(status(used=1, limit=0))
+    assert record["utilization"] is None
+    assert json.loads(json.dumps(record, allow_nan=False))["utilization"] is None
 
 
 def make_database(path):

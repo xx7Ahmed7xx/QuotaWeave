@@ -386,7 +386,7 @@ class SQLiteStorage:
         rows = self._connection.execute(
             """SELECT * FROM evidence_records
                WHERE provider = ? AND resource = ? AND scope_id = ?
-               ORDER BY collected_at, evidence_id""",
+               ORDER BY evidence_id""",
             (normalized_provider, normalized_resource, normalized_scope),
         ).fetchall()
         result = []
@@ -421,6 +421,7 @@ class SQLiteStorage:
                     ),
                 )
             )
+        result.sort(key=lambda item: (item.collected_at.astimezone(UTC), item.identity))
         return result
 
     @_serialized

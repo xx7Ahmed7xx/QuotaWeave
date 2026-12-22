@@ -9,7 +9,7 @@ import pytest
 
 from quotaweave.adapters.http import JsonHttpResponse
 from quotaweave.adapters.openai_admin import OpenAIProjectRateLimitClient
-from quotaweave.api import LocalAPIServer
+from quotaweave.api import LocalAPIServer, _status_record
 from quotaweave.application import QuotaWeave
 from quotaweave.domain.evidence import (
     CollectionMethod,
@@ -43,6 +43,16 @@ def call_api(server, path, *, method="GET", body=None, token=None):
         response = error
     with response:
         return response.status, json.loads(response.read())
+
+
+def test_zero_limit_positive_usage_api_record_serializes_as_json_null():
+    status = QuotaStatus(
+        "provider", "requests", 0, 1, "requests", datetime(2025, 1, 1, tzinfo=UTC),
+        ObservationSource.PROVIDER_REPORTED, 1.0,
+    )
+    record = _status_record(status)
+    assert record["utilization"] is None
+    assert json.loads(json.dumps(record, allow_nan=False))["utilization"] is None
 
 
 def make_service(tmp_path, storage=None, *, environ=None, openai_client=None):

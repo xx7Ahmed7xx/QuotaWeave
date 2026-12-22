@@ -6,8 +6,10 @@ import json
 import os
 import re
 import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -30,6 +32,22 @@ _SECRET_FIELD_NAMES = {
     "bearertoken",
     "apitoken",
 }
+
+
+class _FrozenDict(dict):
+    """JSON-serializable dictionary that rejects mutation after construction."""
+
+    def _immutable(self, *_args, **_kwargs):
+        raise TypeError("profile settings are immutable")
+
+    __setitem__ = _immutable
+    __delitem__ = _immutable
+    clear = _immutable
+    pop = _immutable
+    popitem = _immutable
+    setdefault = _immutable
+    update = _immutable
+    __ior__ = _immutable
 
 
 class ProfileConfigError(ValueError):
@@ -62,10 +80,10 @@ class ProviderProfile:
 
     profile_id: str
     provider: str
-    credentials: dict[str, CredentialReference] = field(default_factory=dict)
+    credentials: Mapping[str, CredentialReference] = field(default_factory=dict)
     scope_type: str = "unknown"
     scope_id: str | None = None
-    settings: dict[str, Any] = field(default_factory=dict)
+    settings: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.profile_id, str) or not _IDENTIFIER.fullmatch(self.profile_id):
@@ -78,18 +96,19 @@ class ProviderProfile:
             raise ProfileConfigError("scope id must be a string or null")
         if self.scope_id is not None and _looks_like_secret(self.scope_id):
             raise ProfileConfigError("scope id cannot contain a credential value")
-        if not isinstance(self.credentials, dict):
+        if not isinstance(self.credentials, Mapping):
             raise ProfileConfigError("credentials must be an object")
         for name, reference in self.credentials.items():
             if not isinstance(name, str) or not _IDENTIFIER.fullmatch(name):
                 raise ProfileConfigError("credential names must be valid identifiers")
             if not isinstance(reference, CredentialReference):
                 raise ProfileConfigError("credentials must contain credential references")
-        if not isinstance(self.settings, dict):
+        if not isinstance(self.settings, Mapping):
             raise ProfileConfigError("settings must be an object")
-        _reject_secret_fields(self.settings)
+        settings = _thaw_json(self.settings)
+        _reject_secret_fields(settings)
         try:
-            json.dumps(self.settings, allow_nan=False)
+            json.dumps(settings, allow_nan=False)
         except (TypeError, ValueError) as error:
             raise ProfileConfigError("settings must contain only JSON values") from error
         object.__setattr__(self, "profile_id", self.profile_id.casefold())
@@ -97,6 +116,8 @@ class ProviderProfile:
         object.__setattr__(self, "scope_type", self.scope_type.strip().casefold())
         if self.scope_id is not None:
             object.__setattr__(self, "scope_id", self.scope_id.strip() or None)
+        object.__setattr__(self, "credentials", MappingProxyType(dict(self.credentials)))
+        object.__setattr__(self, "settings", _freeze_json(settings))
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,6 +144,13 @@ class ProfileConfig:
         return ProfileConfig(tuple(item for item in self.profiles if item.profile_id != normalized))
 
     def to_dict(self) -> dict[str, Any]:
+        for profile in self.profiles:
+            settings = _thaw_json(profile.settings)
+            _reject_secret_fields(settings)
+            try:
+                json.dumps(settings, allow_nan=False)
+            except (TypeError, ValueError) as error:
+                raise ProfileConfigError("settings must contain only JSON values") from error
         return {
             "version": PROFILE_SCHEMA_VERSION,
             "profiles": [
@@ -134,7 +162,7 @@ class ProfileConfig:
                         for name, reference in sorted(profile.credentials.items())
                     },
                     "scope": {"type": profile.scope_type, "id": profile.scope_id},
-                    "settings": profile.settings,
+                    "settings": _thaw_json(profile.settings),
                 }
                 for profile in sorted(self.profiles, key=lambda item: item.profile_id)
             ],
@@ -245,6 +273,22 @@ def _reject_secret_fields(value: Any) -> None:
             _reject_secret_fields(child)
     elif isinstance(value, str) and _looks_like_secret(value):
         raise ProfileConfigError("settings cannot contain credential values")
+
+
+def _freeze_json(value: Any) -> Any:
+    if isinstance(value, dict):
+        return _FrozenDict({key: _freeze_json(child) for key, child in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_json(child) for child in value)
+    return value
+
+
+def _thaw_json(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {key: _thaw_json(child) for key, child in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_thaw_json(child) for child in value]
+    return value
 
 
 def _looks_like_secret(value: str) -> bool:

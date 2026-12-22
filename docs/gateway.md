@@ -15,6 +15,15 @@ python -m pip install -e ".[gateway]"
 Create a normal M5 route plan, map each opaque candidate ID to an adapter, and
 pass the plan and an OpenAI-compatible chat-completion payload to the
 gateway. The gateway tries candidates in the plan's ranked order.
+The candidate's `resource` is the authoritative outbound model value. Any
+caller-supplied `model` field is overwritten so it cannot silently bypass the
+selected route. A candidate without a mapped adapter is recorded as
+`adapter_unavailable`, then normal ranked fallback continues.
+`GatewayResponse.fallback_used` is true when the successful candidate differs
+from `RoutePlan.selected`. Candidate input order does not define the initial
+route; the planner's ranking (including priority) does. Skipped or failed
+selected candidates retain their attempt codes in the returned or raised
+attempt report.
 
 ```python
 from quotaweave.gateway import OpenAICompatibleAdapter, QuotaWeaveGateway

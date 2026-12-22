@@ -65,6 +65,11 @@ not imply that provider data is live usage when the adapter reports only
 configured limits. Assessment rebuild accepts `max_age_seconds` and an
 optional `limited_at_or_below` threshold.
 
+Status records include the domain `utilization` value. When the quota limit is
+zero and usage is positive, utilization is undefined and appears as JSON
+`null`; `overage` remains the positive usage amount. This is valid JSON and is
+not converted to infinity or an error.
+
 Errors have the shape `{"error":{"code":"...","message":"..."}}`. The
 server rejects malformed JSON, missing/duplicate required query parameters,
 unknown API versions, and bodies larger than 64 KiB. Internal failures return a

@@ -239,3 +239,64 @@
 - PyPI advisory audits reported no known vulnerabilities for the resolved gateway/dev, LiteLLM 1.114.2, keyring, SecretStorage, and audited transitive packages. The first broad site-packages scan also found advisories for the disposable environments' pip installers. Upgraded those M8 test-environment installers to pip 26.3.1; the follow-up installed-environment audit reported no known vulnerabilities. Pip is not declared as an application runtime dependency.
 - Existing SQLite restart/history/rollback/concurrency tests, provider adapter contract tests, API tests, routing tests, optional LiteLLM contract tests (on Python 3.13.5/Windows x64), and gateway tests passed. All external/provider behavior was mocked. No live inference or provider quota requests were made.
 - Remaining limits: tests and wheel installation are Windows x64 only; LiteLLM is verified only on Python 3.13.5/Windows x64; macOS/Linux behavior, native credential-store writes (Windows could not write without an interactive logon session), and live providers are unverified. These limits are documented in `docs/compatibility.md` and `docs/PROJECT_STATE.md`.
+
+## Focused release-remediation audit follow-up
+
+- Created `codex/release-remediation` from clean `main` at `d9263d9`; no
+  commit has been created.
+- Disabled all HTTP redirects in the bearer-capable urllib transport, added
+  same-origin and cross-origin redirect regression cases using dummy values,
+  made the selected route candidate's resource authoritative for gateway
+  outbound model requests, froze profile mappings and revalidated them during
+  export, sorted SQLite evidence by parsed UTC instant, enforced non-boolean
+  integer quota counts, and defined positive usage with zero limit as
+  undefined utilization.
+- Strengthened synthetic schema-v1 tests to compare pre/post IDs, complete row
+  values and timestamps, observations, resolved winners, and reasons. The
+  fixture is explicitly not from a real installation. Real historical
+  installation migration remains independently unverified.
+- Marked `AI_AGENT_REVIEW_BRIEF.md` as an archived 2026-12-21 snapshot and
+  added `docs/RELEASE_READINESS.md`.
+- Codex Python 3.13.5: focused tests — 93 passed, plus API/CLI JSON-null
+  checks — 2 passed. The non-gateway suite with a fresh `.venv` basetemp
+  passed: 182 passed, 8 skipped (optional LiteLLM tests). Ruff, `pip check`,
+  and `git diff --check` passed. API loopback tests passed.
+- In the Codex automation environment, a gateway run stalled at its first
+  async test, and a minimal `asyncio.run(asyncio.sleep(0))` also stalled.
+  These are not recorded as test failures or passes. `pip-audit` is not
+  installed, so no fresh advisory scan was run. No live provider/inference
+  request was made.
+- Added `scripts/verify-release-remediation.ps1` with a timestamped start
+  banner, environment/extra checks, gateway-then-full-suite order, Ruff,
+  `pip check`, diff validation, and conservative pytest-temp handling. Its
+  syntax parsed successfully with Windows PowerShell 5.1; it was not executed
+  because this environment cannot advance `asyncio.run`.
+- `.pytest-remediation-release` was investigated. No process command line
+  matched its path, but Windows `openfiles` reported local handle tracking is
+  disabled and access is denied. Because no open-handle check was possible,
+  the directory was not removed. Git reports an access-denied warning while
+  scanning it.
+- The owner reported a pre-fix gateway run of 11 passed, 1 failed because
+  `missing` had default priority 100 while `good` had priority 1. The planner
+  therefore selected `good` first, making `fallback_used=False` correct for
+  that input. The regression now explicitly assigns `missing` priority 0 and
+  `good` priority 1. `fallback_used` is now defined by whether the successful
+  candidate differs from `plan.selected`; missing-adapter attempts remain
+  recorded as `adapter_unavailable`. Added coverage for all candidates lacking
+  adapters and preservation of every diagnostic in the exhaustion error.
+- The owner verified on Windows 10 with Python 3.13.5, pytest 9.2.0,
+  pytest-asyncio 1.5.0, and httpx: `pytest tests/test_gateway.py -vv -s
+  --tb=long --basetemp .venv\pytest-gateway-final` — **13 passed in 0.22s**;
+  `pytest -q --basetemp .venv\pytest-full-final` — **195 passed, 8 skipped
+  in 4.38s**. All eight skips were optional LiteLLM integration tests because
+  the LiteLLM extra was not installed. These are explicitly owner-run results;
+  Codex's automation environment still cannot complete the async tests.
+- The owner-run full suite used fresh `.venv` basetemps and did not report the
+  prior `%TEMP%\pytest-of-...` permission errors. The old
+  `.pytest-remediation-release` directory remains untouched because current
+  process ownership/open-handle checks could not prove it safe to remove.
+- The canonical verifier retains unique `.venv` basetemps, the start banner,
+  package checks, ordered gateway/full-suite runs, Ruff, `pip check`, diff
+  check, and conservative temp handling. The two redundant `-ps51` script
+  variants were inspected and removed; the v2-only temporary version probe
+  was unnecessary because the canonical script performs that check inline.

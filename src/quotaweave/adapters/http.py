@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +39,11 @@ class UrllibJsonTransport:
             raise ValueError("timeout must be positive")
         request = Request(url, headers=dict(headers), method="GET")
         try:
-            with urlopen(request, timeout=timeout) as response:
+            # Provider requests may carry bearer credentials. Do not follow
+            # redirects, even same-origin ones: callers can handle a returned
+            # 3xx explicitly without risking an origin-changing redirect.
+            opener = build_opener(_RejectRedirects())
+            with opener.open(request, timeout=timeout) as response:
                 body = response.read(self.max_response_bytes + 1)
                 if len(body) > self.max_response_bytes:
                     return JsonHttpResponse(502, {}, b"")
@@ -53,3 +57,10 @@ class UrllibJsonTransport:
             # Do not preserve exception strings: lower-level exceptions may
             # contain URLs or other request details.
             return JsonHttpResponse(503, {}, b"")
+
+
+class _RejectRedirects(HTTPRedirectHandler):
+    """Surface redirects as HTTP errors instead of forwarding request headers."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None

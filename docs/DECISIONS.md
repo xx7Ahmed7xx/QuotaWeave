@@ -149,3 +149,27 @@ bounded and only transient classifications are retried; candidates are tried
 in route order. Streaming may retry/fall back before output, but never after
 bytes have been emitted. Provider-specific protocols and live integrations
 remain future work.
+
+## D-023: Release remediation hardening
+
+Authenticated provider requests do not follow redirects, including same-origin
+redirects. This avoids forwarding bearer credentials to a changed origin and
+leaves any redirect response visible for explicit caller handling. The
+optional gateway treats the selected route candidate's `resource` as the
+authoritative outbound model; caller `model` payload values are overwritten.
+Profile settings and credential references are defensively frozen, and
+settings are checked again at serialization. Quota counts require exact
+integers (booleans are rejected). Utilization for zero limit with positive
+usage is undefined (`None`/JSON `null`). SQLite evidence history sorts decoded
+timestamps by their UTC instant. These choices do not change SQLite schema or
+core/optional dependency boundaries.
+
+Schema-v1 migration validation remains synthetic schema-contract coverage.
+Because no earlier installed QuotaWeave version with real quota observations
+is known to exist, real historical installation migration has not been
+independently verified and must not be claimed.
+
+Gateway `fallback_used` means a candidate other than the route plan's selected
+candidate succeeded. Route input order is not authoritative; the planner's
+ranked order, including priority, selects the initial candidate. Unmapped
+adapters remain visible as `adapter_unavailable` attempts.

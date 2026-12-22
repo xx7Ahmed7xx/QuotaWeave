@@ -290,6 +290,28 @@ def test_scoped_evidence_persistence_duplicate_and_history(tmp_path):
         assert reopened.list_evidence("openai", "model:gpt-test", "project:one") == [evidence]
 
 
+def test_sqlite_evidence_history_orders_different_offsets_chronologically(tmp_path):
+    storage = SQLiteStorage(tmp_path / "mixed-offset.db")
+    base = dict(
+        provider="p", resource="r", scope_id="s", kind=EvidenceKind.OBSERVED,
+        method=CollectionMethod.MANUAL, confidence=0.5,
+    )
+    later_utc = Evidence(
+        **base,
+        observed_at=datetime.fromisoformat("2025-01-01T08:30:00+00:00"),
+        collected_at=datetime.fromisoformat("2025-01-01T08:30:00+00:00"),
+    )
+    earlier_utc = Evidence(
+        **base,
+        observed_at=datetime.fromisoformat("2025-01-01T10:00:00+02:00"),
+        collected_at=datetime.fromisoformat("2025-01-01T10:00:00+02:00"),
+    )
+    storage.save_evidence(later_utc)
+    storage.save_evidence(earlier_utc)
+    assert storage.list_evidence("p", "r", "s") == [earlier_utc, later_utc]
+    storage.close()
+
+
 def test_scope_identifiers_preserve_case_for_distinct_provider_scopes(tmp_path):
     storage = SQLiteStorage(tmp_path / "scope-case.db")
     base = dict(
@@ -339,6 +361,7 @@ def test_evidence_conflicts_and_multiple_scopes_are_retained(tmp_path):
 
 
 def test_schema_v1_migrates_without_changing_legacy_history(tmp_path):
+    """Synthetic database matching documented v1 layout; not a real install capture."""
     database = tmp_path / "schema-v1.db"
     value = status(
         used=7,
@@ -359,13 +382,21 @@ def test_schema_v1_migrates_without_changing_legacy_history(tmp_path):
                INSERT INTO schema_info VALUES (1, 1);
                CREATE TABLE observations (
                  observation_id TEXT PRIMARY KEY, provider TEXT NOT NULL, resource TEXT NOT NULL,
-                 quota_limit INTEGER NOT NULL, used INTEGER NOT NULL, unit TEXT NOT NULL,
-                 observed_at TEXT NOT NULL, source TEXT NOT NULL, confidence REAL NOT NULL,
+                     quota_limit INTEGER NOT NULL CHECK (quota_limit >= 0),
+                     used INTEGER NOT NULL CHECK (used >= 0), unit TEXT NOT NULL,
+                     observed_at TEXT NOT NULL, source TEXT NOT NULL,
+                     confidence REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
                  reset_at TEXT);
+                   CREATE INDEX observations_lookup_idx
+                     ON observations(provider, resource, observed_at);
                CREATE TABLE resolved_statuses (
                  provider TEXT NOT NULL, resource TEXT NOT NULL,
                  winning_observation_id TEXT NOT NULL REFERENCES observations(observation_id),
                  resolution_reason TEXT NOT NULL, PRIMARY KEY(provider, resource));
+                   CREATE TRIGGER observations_no_update BEFORE UPDATE ON observations
+                     BEGIN SELECT RAISE(ABORT, 'observations are immutable'); END;
+                   CREATE TRIGGER observations_no_delete BEFORE DELETE ON observations
+                     BEGIN SELECT RAISE(ABORT, 'observations are immutable'); END;
             """
         )
         for current_id, current in ((observation_id, value), ("legacy-older-id", older)):
@@ -379,6 +410,14 @@ def test_schema_v1_migrates_without_changing_legacy_history(tmp_path):
             "INSERT INTO resolved_statuses VALUES (?, ?, ?, ?)",
             (value.provider, value.resource, observation_id, "fixture winner"),
         )
+        pre_migration_observations = connection.execute(
+            "SELECT observation_id, provider, resource, quota_limit, used, unit, observed_at, "
+            "source, confidence, reset_at FROM observations ORDER BY observation_id"
+        ).fetchall()
+        pre_migration_winners = connection.execute(
+            "SELECT provider, resource, winning_observation_id, resolution_reason "
+            "FROM resolved_statuses"
+        ).fetchall()
     with SQLiteStorage(database, read_only=True) as old_version:
         legacy_view = old_version.list_evidence("p", "r", "legacy-unscoped")
         assert len(legacy_view) == 2
@@ -392,6 +431,21 @@ def test_schema_v1_migrates_without_changing_legacy_history(tmp_path):
             ).fetchall()
         }
         assert migrated_ids == {observation_id, "legacy-older-id"}
+        post_migration_observations = [
+            tuple(row) for row in migrated._connection.execute(
+                "SELECT observation_id, provider, resource, quota_limit, used, unit, observed_at, "
+                "source, confidence, reset_at FROM observations ORDER BY observation_id"
+            ).fetchall()
+        ]
+        post_migration_winners = [
+            tuple(row) for row in migrated._connection.execute(
+                "SELECT provider, resource, winning_observation_id, resolution_reason "
+                "FROM resolved_statuses"
+            ).fetchall()
+        ]
+        assert post_migration_observations == pre_migration_observations
+        assert post_migration_winners == pre_migration_winners
+        assert len(migrated.list_observations("p", "r")) == len(pre_migration_observations)
         assert migrated._connection.execute(
             "SELECT version FROM schema_info"
         ).fetchone()[0] == 2

@@ -29,6 +29,10 @@ class QuotaStatus:
     reset_at: datetime | None = None
 
     def __post_init__(self) -> None:
+        if type(self.limit) is not int:
+            raise ValueError("limit must be an integer")
+        if type(self.used) is not int:
+            raise ValueError("used must be an integer")
         if not self.provider.strip():
             raise ValueError("provider cannot be empty")
 
@@ -66,8 +70,8 @@ class QuotaStatus:
         return max(0, self.used - self.limit)
 
     @property
-    def utilization(self) -> float:
+    def utilization(self) -> float | None:
         if self.limit == 0:
-            return 0.0
+            return 0.0 if self.used == 0 else None
 
         return self.used / self.limit

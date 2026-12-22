@@ -1,5 +1,11 @@
 # QuotaWeave — Independent AI Agent Review Brief
 
+> **Archived historical snapshot — 2026-12-21.** This brief records the
+> repository state and proposed direction at the time it was written. Its
+> repository snapshot below is stale and must not be used as a description of
+> the current implementation. See `PROJECT_STATE.md` and `ARCHITECTURE.md` for
+> current project status. It is retained as historical review context.
+
 This brief is for independent architecture, security, and implementation-plan
 reviews. It describes the verified repository state separately from the
 approved product direction. Reviewers should not treat proposed details below as
@@ -26,7 +32,7 @@ recommendations, and speculation. Do not start implementation.
 
 ## Repository snapshot
 
-- Repository: `C:\Users\ahmad\Desktop\quotaweave`
+- Repository: `<historical local checkout>`
 - Branch: `main`
 - Latest commit: `c6daeb2b7b1d68a8bfd3018ceb6ded48156e143c` —
   `test: verify packaged end-to-end quota workflow`

@@ -65,7 +65,7 @@ class GatewayAttempt:
 
 @dataclass(frozen=True, slots=True)
 class GatewayResponse:
-    """Successful inference response and non-secret execution explanation."""
+    """Successful execution; fallback means a non-selected candidate succeeded."""
 
     candidate_id: str
     response: JsonObject
@@ -124,7 +124,7 @@ class OpenAICompatibleAdapter:
 
     async def complete(self, candidate: RouteCandidate, payload: JsonObject) -> JsonObject:
         """POST a JSON request and return the provider-compatible response object."""
-        body = {**payload, "model": payload.get("model", candidate.resource)}
+        body = {**payload, "model": candidate.resource}
         try:
             response = await self._client.post(
                 self._url,
@@ -154,7 +154,7 @@ class OpenAICompatibleAdapter:
 
     async def stream(self, candidate: RouteCandidate, payload: JsonObject) -> AsyncIterator[bytes]:
         """Yield provider response bytes; cancellation closes the HTTP stream."""
-        body = {**payload, "model": payload.get("model", candidate.resource), "stream": True}
+        body = {**payload, "model": candidate.resource, "stream": True}
         try:
             async with self._client.stream(
                 "POST",
@@ -209,7 +209,10 @@ class QuotaWeaveGateway:
         """Execute a non-stream request, retry transient errors, then fall back."""
         prepared = _transform(self._request_transform, payload, "request")
         attempts: list[GatewayAttempt] = []
-        for index, candidate in enumerate(plan.ranked):
+        selected_candidate_id = (
+            plan.selected.candidate_id if plan.selected is not None else None
+        )
+        for candidate in plan.ranked:
             adapter = self._adapters.get(candidate.candidate_id)
             if adapter is None:
                 attempts.append(GatewayAttempt(candidate.candidate_id, 0, "adapter_unavailable"))
@@ -236,7 +239,10 @@ class QuotaWeaveGateway:
                 transformed = _transform(self._response_transform, result, "response")
                 attempts.append(GatewayAttempt(candidate.candidate_id, attempt_number, "success"))
                 return GatewayResponse(
-                    candidate.candidate_id, transformed, tuple(attempts), index > 0
+                    candidate.candidate_id,
+                    transformed,
+                    tuple(attempts),
+                    candidate.candidate_id != selected_candidate_id,
                 )
         raise GatewayExecutionError(tuple(attempts)) from None
 

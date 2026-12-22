@@ -113,6 +113,10 @@ inference is unverified. See [gateway.md](gateway.md).
 
 ## M8 — Production readiness and acceptance complete
 
+The M8 acceptance record below reflects the checks performed at that milestone.
+It predates the independent release-readiness audit and is superseded for
+current release decisions by the remediation status at the end of this file.
+
 Built `quotaweave-0.1.0-py3-none-any.whl` from the committed source
 (SHA-256 `a9d2dee660797885a022f56510fff72b12ce76daf3ee32a61ebc24d84d5cd89f`).
 Installed the wheel plus `dev` and `gateway` extras in fresh isolated Python
@@ -154,3 +158,46 @@ M8 build log.
 - [x] Live providers/inference, non-Windows platforms, platform credential
   store writes, and LiteLLM outside its tested environment are explicitly
   listed as unverified limitations.
+
+## Focused release remediation — owner-run verification passed
+
+On branch `codex/release-remediation` from baseline `d9263d9`, addressed the
+audit findings for authenticated HTTP redirects, gateway candidate/model
+authority, profile settings mutation, mixed-offset evidence ordering, quota
+integer validation, zero-limit utilization, synthetic schema-v1 preservation
+assertions, and the stale review brief. The migration fixture remains
+explicitly synthetic: migration from a real historical installation has not
+been independently verified and is not claimed.
+
+Owner-run verification on Windows 10, Python 3.13.5, pytest 9.2.0,
+pytest-asyncio 1.5.0, and httpx: gateway tests — **13 passed in 0.22s**;
+complete suite — **195 passed, 8 skipped in 4.38s**. All eight skips were
+optional LiteLLM integration tests because the extra was not installed. The
+owner used `.venv\pytest-gateway-final` and `.venv\pytest-full-final` as
+basetemps. These results are owner-run and are recorded separately from
+Codex's checks below.
+
+Codex independently ran the non-gateway suite with a fresh `.venv` basetemp:
+182 passed, 8 skipped, with no temp setup errors; Ruff, `pip check`, and diff
+check passed. Gateway execution stalls in the Codex automation environment at
+the first async test, and a standalone `asyncio.run(asyncio.sleep(0))` probe
+also stalls there. The post-fix gateway result above is owner-run, not Codex-
+run. The owner's earlier 11 passed, 1 failed run exposed a test ordering
+mistake: `good` priority 1 ranked ahead of `missing` at default priority 100.
+The regression now explicitly ranks `missing` at 0 and `good` at 1, and
+`fallback_used` is defined relative to `plan.selected`.
+
+`pip-audit` is not installed, so no new advisory scan was run. The canonical
+PowerShell verifier was syntax-checked but not executed by Codex because its
+gateway test stalls in this environment. See
+[release readiness](RELEASE_READINESS.md).
+
+The generated `.pytest-remediation-release` directory remains in the
+workspace. Windows `openfiles` reports local handle tracking is disabled and
+access is denied, so it cannot be proven unused; it was left untouched. Git
+also reports an access-denied warning while scanning that directory.
+
+The owner-run gateway and full-suite results satisfy remediation test
+acceptance. Real historical schema-v1 installation migration remains an
+explicitly documented validation limitation; the synthetic schema-contract
+tests are not represented as historical-installation evidence.

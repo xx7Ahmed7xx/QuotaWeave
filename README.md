@@ -84,8 +84,10 @@ Phase 2A authority ordering is fixed until a future policy revision.
 Provider and resource identifiers are stripped and case-folded when a status
 is created and when storage is queried. Limits and usage are preserved as
 reported, including valid usage above the limit; `remaining` and `overage`
-report the non-negative portions separately. Timestamps require a usable UTC
-offset.
+report the non-negative portions separately. Quota counts must be non-boolean
+integers. Utilization is a ratio for a positive limit; for a zero limit it is
+`0.0` when usage is zero and `null` (undefined) when usage is positive.
+Timestamps require a usable UTC offset.
 
 Additional provider adapters and persistence enhancements such as optional
 Redis support are planned for later phases. SQLite persistence and the

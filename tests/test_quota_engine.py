@@ -124,6 +124,28 @@ def test_zero_limit_utilization():
     assert status.remaining == 0
 
 
+def test_positive_usage_with_zero_limit_has_undefined_utilization():
+    status = QuotaStatus(
+        provider="p", resource="r", limit=0, used=1, unit="requests",
+        observed_at=datetime.now(UTC), source=ObservationSource.PROVIDER_REPORTED,
+        confidence=1,
+    )
+    assert status.utilization is None
+    assert status.overage == 1
+
+
+@pytest.mark.parametrize("field", ["limit", "used"])
+@pytest.mark.parametrize("value", [1.5, True])
+def test_quota_counts_require_non_boolean_integers(field, value):
+    values = dict(
+        provider="p", resource="r", limit=10, used=2, unit="requests",
+        observed_at=datetime.now(UTC), source=ObservationSource.UNKNOWN, confidence=0.5,
+    )
+    values[field] = value
+    with pytest.raises(ValueError, match=f"{field} must be an integer"):
+        QuotaStatus(**values)
+
+
 def test_over_limit_values_are_preserved():
     status = QuotaStatus(
         provider="groq",
