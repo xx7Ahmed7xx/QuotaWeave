@@ -1,8 +1,9 @@
 # Approved roadmap
 
 All milestones are ordered by dependency. M0–M9 are complete within their
-documented platform and evidence limits. Future scope below is approved by
-the product mandate, not a claim that it has shipped.
+documented platform and evidence limits. M10 cross-platform CI infrastructure
+is implemented, with its first matrix execution pending. Future scope below
+is approved by the product mandate, not a claim that it has shipped.
 
 ## M0 — Architecture and domain alignment
 
@@ -264,6 +265,39 @@ wheel hash and platform limits are in [compatibility.md](compatibility.md).
 - Does not add providers, scraping, automatic environment discovery, a
   custom credential vault, microservices, or mandatory LiteLLM.
 - Live provider requests require separate owner authorization.
+
+## M10 — Cross-platform reliability and continuous integration
+
+**Status: CI infrastructure implemented; matrix execution pending.** Add
+repeatable verification on Windows x64 and Ubuntu Linux for Python 3.11,
+3.12, and 3.13. The workflow runs core tests, separate gateway and LiteLLM
+integration tests, wheel build, and isolated installed-wheel smoke/full-suite
+checks.
+
+**Acceptance criteria**
+
+- GitHub Actions defines all six requested OS/Python combinations with
+  `fail-fast: false`; failures and skips remain visible in job output.
+- Ruff and the core suite run in every matrix job; gateway and LiteLLM
+  integration modules run with their optional extras installed.
+- Each job builds a wheel, installs it with optional extras into a fresh
+  environment outside the checkout, confirms metadata and import path, runs
+  CLI help and the mocked example, checks dependencies, and runs the full
+  suite against the installed package.
+- Cross-platform tests assert owner-only POSIX profile-file permissions and
+  safe SQLite read-only handling of filesystem paths containing URI-special
+  characters. Windows ACL semantics remain distinct from POSIX mode bits.
+- Documentation separates local evidence, actual CI evidence, unverified
+  platforms, and unavailable native credential-store services. No platform
+  is called verified until its actual checks pass.
+
+**Current validation boundary**
+
+M10's installed-wheel verification ran locally on Windows x64/Python 3.11.9,
+3.12.10, and 3.13.5. Ubuntu is unavailable on the local host (WSL access
+denied; Docker daemon unavailable), and the workflow has not run remotely
+because this branch has not been pushed. All three Ubuntu matrix entries are
+pending actual GitHub Actions results. No live provider calls are part of M10.
 
 ## Cross-cutting requirements
 

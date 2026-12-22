@@ -248,6 +248,17 @@ def test_concurrent_connections_preserve_all_observations_and_latest_status(tmp_
         assert storage.get("p", "r") == observations[-1]
 
 
+def test_read_only_database_path_with_uri_characters(tmp_path):
+    database = tmp_path / "quota # history.sqlite3"
+    observation = status(used=7)
+
+    with SQLiteStorage(database) as storage:
+        storage.save(observation)
+
+    with SQLiteStorage(database, read_only=True) as storage:
+        assert storage.get("p", "r") == observation
+
+
 def test_one_sqlite_connection_supports_serialized_cross_thread_access(tmp_path):
     storage = SQLiteStorage(tmp_path / "shared-connection.db")
     base = datetime(2025, 1, 1, tzinfo=UTC)

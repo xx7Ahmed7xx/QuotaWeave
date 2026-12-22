@@ -350,3 +350,29 @@
   provider/inference request was made. M9 wheel verification is limited to
   Windows x64/Python 3.13.5; real historical schema-v1 migration remains
   unverified. See [compatibility.md](compatibility.md).
+
+## M10 — Cross-platform reliability and continuous integration
+
+- Added `.github/workflows/ci.yml` for Windows x64 and Ubuntu Linux with
+  Python 3.11, 3.12, and 3.13. Every job runs Ruff and core tests, then
+  gateway and LiteLLM tests with their extras, builds a wheel, and invokes
+  `scripts/verify-installed-wheel.py` for fresh outside-checkout install,
+  metadata/import checks, CLI, mocked example, dependency check, Ruff, and
+  full installed-wheel suite. The workflow has not been pushed or run by
+  GitHub Actions; its six results remain pending.
+- Added cross-platform SQLite read-only path coverage using spaces and `#`,
+  and a POSIX-only profile JSON owner-mode check. Existing credential tests
+  still mock OS-native stores; no credential-store architecture was changed.
+- Windows x64/Python 3.13.5 local source run: **205 passed, 9 skipped**
+  (eight LiteLLM tests absent from project `.venv`, one intentional POSIX
+  test skip). Fresh external wheel environment, all extras: **213 passed,
+  1 skipped** (POSIX-only test). Gateway: **13 passed**; LiteLLM 1.114.2:
+  **8 passed**. Ruff, `pip check`, installed SDK path, CLI help, and mocked
+  example passed.
+- Wheel built with Python 3.13.5 and isolated declared build requirements;
+  SHA-256 `e250d98a72ced3db53f1e68215208ddfa74d2e684066cffd7bfb1efa89840f9c`.
+- Ubuntu execution is not available locally: WSL returned access denied and
+  Docker's engine pipe/daemon is unavailable. The first GitHub Actions run is
+  required before claiming Ubuntu CI verification. All three Ubuntu M10
+  combinations and native OS credential-store use remain unverified. No live
+  provider calls were made. `.pytest-remediation-release` remains untouched.

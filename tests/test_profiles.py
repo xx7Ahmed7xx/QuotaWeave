@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -151,3 +152,12 @@ def test_profile_file_write_is_valid_json(tmp_path):
     path = tmp_path / "profiles.json"
     ProfileFile(path).save(ProfileConfig())
     assert json.loads(path.read_text(encoding="utf-8")) == {"profiles": [], "version": 1}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows file ACLs do not use POSIX mode bits")
+def test_profile_file_is_owner_only_on_posix(tmp_path):
+    path = tmp_path / "profiles.json"
+
+    ProfileFile(path).save(ProfileConfig())
+
+    assert path.stat().st_mode & 0o777 == 0o600

@@ -2,11 +2,13 @@
 
 ## Current branch and milestone
 
-The active M9 branch is `codex/m9-product-validation`. M0–M8 are implemented,
-verified, and committed. M9 implementation is committed at
+The active M10 branch is `codex/m10-cross-platform`. M0–M9 implementation is
+preserved in the branch history, including M9 commits
 `3bf6486413972a99af452eda5371ea459ce26d14`; its fresh installed-wheel
-acceptance checks are recorded below. M9 does not claim live provider
-verification or real historical schema-v1 migration compatibility.
+acceptance documentation is at `8b2500d537b88b5da6a724c211bbad71bb94e6a4`.
+M10 adds a six-combination CI workflow; the first remote CI run remains
+pending because this work has not been pushed. Linux is not yet claimed as
+verified.
 
 ## Implemented and verified before current M2 work
 
@@ -257,3 +259,27 @@ Python 3.11–3.13 matrix predates M9 changes; M9 itself has not been rerun on
 Python 3.11/3.12 or Linux/macOS. No live provider or inference request was
 made. The actual historical schema-v1 migration limitation remains unchanged.
 See [compatibility.md](compatibility.md) for exact package evidence.
+
+## M10 — Cross-platform reliability and continuous integration
+
+**CI infrastructure implemented; matrix execution pending.** Added a
+GitHub Actions matrix for Windows and Ubuntu with Python 3.11, 3.12, and
+3.13; source core tests, targeted gateway and LiteLLM tests, wheel build, and
+fresh external wheel installation/full-suite smoke verification. Added
+`scripts/verify-installed-wheel.py` to assert installed import location,
+metadata/extras, CLI, mock example, Ruff, `pip check`, and the complete suite.
+
+Fresh installed-wheel evidence is Windows x64 on Python 3.11.9, 3.12.10,
+and 3.13.5: **213 passed, 1 skipped** on each; the only skip is the expected
+POSIX-only permissions test. The Python 3.13.5 source suite was **205 passed,
+9 skipped** (eight optional LiteLLM tests absent from the project environment
+and the POSIX-only permissions test). Targeted gateway tests: **13 passed**;
+LiteLLM tests: **8 passed** on Python 3.13.5. Ubuntu CI has not run. Wheel
+SHA-256 and environment details are recorded in [compatibility.md](compatibility.md).
+
+The local host cannot execute Linux: WSL returned `E_ACCESSDENIED` and Docker
+has no running daemon. The workflow is not remotely verified because M10 has
+not been pushed. Ubuntu M10 combinations therefore remain unverified; no CI
+pass is claimed. Native desktop credential stores are
+mocked in tests and require platform services for real use. See
+[compatibility.md](compatibility.md).

@@ -126,3 +126,52 @@ extend the older M3/M8 Python 3.11/3.12 results to M9 changes. Linux/macOS,
 live providers, and real historical schema-v1 installation migration remain
 unverified. Ruff emitted the known access-denied warning for the untouched
 `.pytest-remediation-release` directory while completing successfully.
+
+## M10 cross-platform CI status
+
+The workflow `.github/workflows/ci.yml` defines the requested matrix:
+
+| OS | Python 3.11 | Python 3.12 | Python 3.13 |
+| --- | --- | --- | --- |
+| Windows x64 (`windows-latest`) | Local verified; CI pending | Local verified; CI pending | Local verified; CI pending |
+| Ubuntu Linux (`ubuntu-latest`) | CI pending | CI pending | CI pending |
+
+The workflow separately installs the core development extra, runs Ruff and
+the core suite, installs and tests the gateway extra, installs and tests the
+LiteLLM extra, builds a wheel, then installs that wheel with all extras into a
+fresh temporary environment outside the checkout. The installed-wheel helper
+checks package metadata and import origin, CLI help, the mocked first-use
+example, `pip check`, Ruff, and the full suite. M10 has not been pushed, so no
+GitHub Actions run has occurred; workflow results are not claimed.
+
+### Actual local M10 results
+
+| Environment | Result |
+| --- | --- |
+| Windows x64, Python 3.13.5, project `.venv` (gateway available; LiteLLM absent) | 205 passed, 9 skipped; eight optional LiteLLM tests and one POSIX-only permission test |
+| Windows x64, Python 3.11.9, fresh wheel environment with all extras | 213 passed, 1 skipped; POSIX-only permission test |
+| Windows x64, Python 3.12.10, fresh wheel environment with all extras | 213 passed, 1 skipped; POSIX-only permission test |
+| Windows x64, Python 3.13.5, fresh wheel environment with all extras | 213 passed, 1 skipped; POSIX-only permission test |
+| Gateway module, installed wheel environment, Python 3.13.5 | 13 passed |
+| LiteLLM module, installed wheel environment, Python 3.13.5 / LiteLLM 1.114.2 | 8 passed |
+
+The M10 wheel was built from the current M10 source on Python 3.13.5 using
+PEP 517 build isolation and the declared `setuptools>=68` and `wheel`
+requirements from official PyPI. Artifact:
+`quotaweave-0.1.0-py3-none-any.whl`; SHA-256
+`e250d98a72ced3db53f1e68215208ddfa74d2e684066cffd7bfb1efa89840f9c`.
+The fresh environment reported package 0.1.0, imported from its external
+`site-packages`, and contained `keyring` 25.7.0, pytest 9.2.0,
+pytest-asyncio 1.5.0, Ruff 0.17.8, httpx 0.29.0, and LiteLLM 1.114.2.
+`pip check`, CLI help, mocked example, Ruff, and the full suite passed.
+
+Added a POSIX-only profile-file mode test requiring owner-only `0600`, and a
+cross-platform read-only SQLite test using a path with a space and `#`. The
+POSIX test is intentionally skipped on Windows because Windows ACLs do not
+use POSIX mode bits. Existing keyring tests mock native backends; no actual
+Windows Credential Manager, macOS Keychain, or Linux Secret Service session
+was exercised. Linux execution is currently unavailable locally (WSL access
+denied and Docker daemon not running); macOS is outside the requested matrix.
+These are unverified platform/service behaviors, not claimed as supported by
+this M10 run. The prior real historical schema-v1 migration limitation is
+unchanged.

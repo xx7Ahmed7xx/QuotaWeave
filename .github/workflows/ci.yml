@@ -1,0 +1,66 @@
+name: Cross-platform verification
+
+on:
+  push:
+    branches: [main, "codex/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install core development dependencies
+        run: python -m pip install -e ".[dev]"
+
+      - name: Ruff
+        run: python -m ruff check .
+
+      - name: Core test suite
+        run: python -m pytest -q
+
+      - name: Install gateway extra
+        run: python -m pip install -e ".[gateway]"
+
+      - name: Gateway tests
+        run: python -m pytest tests/test_gateway.py -vv
+
+      - name: Install LiteLLM extra
+        run: python -m pip install -e ".[litellm]"
+
+      - name: LiteLLM integration tests
+        run: python -m pytest tests/test_litellm_plugin.py -vv
+
+      - name: Build wheel
+        run: >-
+          python -m pip wheel --no-deps
+          --wheel-dir "${{ runner.temp }}/quotaweave-dist" .
+
+      - name: Install wheel outside checkout and verify package
+        run: >-
+          python scripts/verify-installed-wheel.py
+          --wheel "${{ runner.temp }}/quotaweave-dist/quotaweave-0.1.0-py3-none-any.whl"
+          --venv-dir "${{ runner.temp }}/quotaweave-wheel-verify"
