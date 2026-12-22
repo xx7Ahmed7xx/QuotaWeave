@@ -371,6 +371,13 @@
   example passed.
 - Wheel built with Python 3.13.5 and isolated declared build requirements;
   SHA-256 `e250d98a72ced3db53f1e68215208ddfa74d2e684066cffd7bfb1efa89840f9c`.
+- The working-tree wheel above passed on Python 3.11.9, 3.12.10, and 3.13.5.
+  Rebuilt after commit `89a208e243910c94e4b0c6bd3beea66e0fdd08c8`; the exact
+  committed wheel hash was
+  `b3e4f2b27d53063981b75bed350f9f4fe11e10d7b7072a994eb0dc2ba64a8ed7` and
+  its Python 3.13.5 fresh-wheel run also passed 213 tests with one expected
+  POSIX-only skip. The different hashes are recorded separately; 3.11/3.12
+  are not attributed to the committed wheel bytes.
 - Ubuntu execution is not available locally: WSL returned access denied and
   Docker's engine pipe/daemon is unavailable. The first GitHub Actions run is
   required before claiming Ubuntu CI verification. All three Ubuntu M10

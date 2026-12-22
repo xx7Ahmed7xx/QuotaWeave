@@ -274,8 +274,12 @@ and 3.13.5: **213 passed, 1 skipped** on each; the only skip is the expected
 POSIX-only permissions test. The Python 3.13.5 source suite was **205 passed,
 9 skipped** (eight optional LiteLLM tests absent from the project environment
 and the POSIX-only permissions test). Targeted gateway tests: **13 passed**;
-LiteLLM tests: **8 passed** on Python 3.13.5. Ubuntu CI has not run. Wheel
-SHA-256 and environment details are recorded in [compatibility.md](compatibility.md).
+LiteLLM tests: **8 passed** on Python 3.13.5. Ubuntu CI has not run. The
+three-version working-tree wheel run used hash `e250…`. The committed
+wheel from `89a208e243910c94e4b0c6bd3beea66e0fdd08c8` has SHA-256
+`b3e4f2b27d53063981b75bed350f9f4fe11e10d7b7072a994eb0dc2ba64a8ed7` and
+passed the same installed-wheel suite on Python 3.13.5. Details are in
+[compatibility.md](compatibility.md).
 
 The local host cannot execute Linux: WSL returned `E_ACCESSDENIED` and Docker
 has no running daemon. The workflow is not remotely verified because M10 has

@@ -149,17 +149,25 @@ GitHub Actions run has occurred; workflow results are not claimed.
 | Environment | Result |
 | --- | --- |
 | Windows x64, Python 3.13.5, project `.venv` (gateway available; LiteLLM absent) | 205 passed, 9 skipped; eight optional LiteLLM tests and one POSIX-only permission test |
-| Windows x64, Python 3.11.9, fresh wheel environment with all extras | 213 passed, 1 skipped; POSIX-only permission test |
-| Windows x64, Python 3.12.10, fresh wheel environment with all extras | 213 passed, 1 skipped; POSIX-only permission test |
-| Windows x64, Python 3.13.5, fresh wheel environment with all extras | 213 passed, 1 skipped; POSIX-only permission test |
+| Windows x64, Python 3.11.9, fresh wheel environment with all extras, source-build hash `e250…` | 213 passed, 1 skipped; POSIX-only permission test |
+| Windows x64, Python 3.12.10, fresh wheel environment with all extras, source-build hash `e250…` | 213 passed, 1 skipped; POSIX-only permission test |
+| Windows x64, Python 3.13.5, fresh wheel environment with all extras, source-build hash `e250…` | 213 passed, 1 skipped; POSIX-only permission test |
+| Windows x64, Python 3.13.5, fresh wheel from commit `89a208e`, hash `b3e4…` | 213 passed, 1 skipped; POSIX-only permission test |
 | Gateway module, installed wheel environment, Python 3.13.5 | 13 passed |
 | LiteLLM module, installed wheel environment, Python 3.13.5 / LiteLLM 1.114.2 | 8 passed |
 
-The M10 wheel was built from the current M10 source on Python 3.13.5 using
-PEP 517 build isolation and the declared `setuptools>=68` and `wheel`
-requirements from official PyPI. Artifact:
+An M10 working-tree wheel was built on Python 3.13.5 using PEP 517 build
+isolation and the declared `setuptools>=68` and `wheel` requirements from
+official PyPI. This artifact was installed and tested under Python 3.11.9,
+3.12.10, and 3.13.5. The artifact was:
 `quotaweave-0.1.0-py3-none-any.whl`; SHA-256
 `e250d98a72ced3db53f1e68215208ddfa74d2e684066cffd7bfb1efa89840f9c`.
+After commit `89a208e243910c94e4b0c6bd3beea66e0fdd08c8`, a new wheel was
+built and the exact committed artifact was installed and tested on Python
+3.13.5. Its SHA-256 is
+`b3e4f2b27d53063981b75bed350f9f4fe11e10d7b7072a994eb0dc2ba64a8ed7` and
+its result was also **213 passed, 1 skipped**. The two builds have different
+hashes; the 3.11/3.12 results are attributed only to the first hash.
 The fresh environment reported package 0.1.0, imported from its external
 `site-packages`, and contained `keyring` 25.7.0, pytest 9.2.0,
 pytest-asyncio 1.5.0, Ruff 0.17.8, httpx 0.29.0, and LiteLLM 1.114.2.
