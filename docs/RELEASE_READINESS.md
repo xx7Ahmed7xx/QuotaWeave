@@ -80,3 +80,22 @@ Windows `openfiles` reported local handle tracking is disabled and access is
 denied, so the audit could not prove that no process held an open handle. The
 directory remains untouched; Git reports an access-denied warning while
 scanning it.
+
+## M9 product validation and installed-wheel evidence
+
+The M9 implementation commit
+`3bf6486413972a99af452eda5371ea459ce26d14` was packaged as a wheel and
+installed into a fresh external Python 3.13.5/Windows x64 environment with
+`dev`, `gateway`, and `litellm` extras. The full installed-wheel suite passed:
+**212 passed, 0 skipped in 17.38s**. Installed SDK import path, package
+metadata, CLI help, mock-only first-use example, Ruff, and `pip check` passed.
+The exact wheel hash and command context are in
+[compatibility.md](compatibility.md).
+
+This confirms local mocked integration and package behavior only. No live
+provider or paid inference request was made. M9 changes have not been
+retested on Python 3.11/3.12 or Linux/macOS. Migration from an actual
+historical schema-v1 installation remains unverified; synthetic schema
+contract tests are not represented as installation evidence. The
+`.pytest-remediation-release` directory remains untouched due uncertain
+ownership/handles and continues to cause a non-fatal Git/Ruff access warning.

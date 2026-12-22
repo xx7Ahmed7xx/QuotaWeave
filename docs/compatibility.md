@@ -97,3 +97,32 @@ Pip is not a QuotaWeave runtime dependency.
 These tests cover Windows x64 only. Native Keychain/Secret Service writes,
 Windows credential writes without an interactive logon session, Linux/macOS
 package behavior, and live provider/inference calls remain unverified.
+
+## M9 installed-wheel acceptance
+
+Built the M9 implementation commit
+`3bf6486413972a99af452eda5371ea459ce26d14` as
+`quotaweave-0.1.0-py3-none-any.whl` using Python 3.13.5 and the project's
+declared build requirements. SHA-256:
+`b914baf80a531ffd93d3d8d8ca20ffe4c7df6e9eb55b79c858e0ac299fdc94b2`.
+Installed from the exact wheel into a fresh temporary environment outside the
+checkout with `dev`, `gateway`, and `litellm` extras from official PyPI.
+
+| Python | Full suite | SDK import path | CLI help | Mocked example | Ruff | `pip check` |
+| --- | ---: | --- | --- | --- | --- | --- |
+| 3.13.5, Windows x64 | 212 passed, 0 skipped | Passed from external environment `site-packages` | Passed | Passed | Passed | Clean |
+
+The suite ran from the external environment against the repository tests with
+pytest's `pythonpath` setting overridden to empty. The LiteLLM extra was
+installed, and the optional integration tests ran (no skips). Runtime package
+metadata was `quotaweave` 0.1.0 with `keyring` as its runtime requirement;
+installed test tools were pytest 9.2.0, pytest-asyncio 1.5.0, and Ruff 0.17.8;
+the gateway used httpx 0.29.0 and LiteLLM was 1.114.2. `pip check` found no
+broken requirements. The installed CLI's `--help` succeeded and the example
+used only mock provider behavior.
+
+This M9 verification covers Python 3.13.5/Windows x64 only. It does not
+extend the older M3/M8 Python 3.11/3.12 results to M9 changes. Linux/macOS,
+live providers, and real historical schema-v1 installation migration remain
+unverified. Ruff emitted the known access-denied warning for the untouched
+`.pytest-remediation-release` directory while completing successfully.

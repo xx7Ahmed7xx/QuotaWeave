@@ -2,8 +2,11 @@
 
 ## Current branch and milestone
 
-The working branch is `main`. M0–M8 are implemented, verified, and committed.
-The latest milestone commit is recorded in the build log.
+The active M9 branch is `codex/m9-product-validation`. M0–M8 are implemented,
+verified, and committed. M9 implementation is committed at
+`3bf6486413972a99af452eda5371ea459ce26d14`; its fresh installed-wheel
+acceptance checks are recorded below. M9 does not claim live provider
+verification or real historical schema-v1 migration compatibility.
 
 ## Implemented and verified before current M2 work
 
@@ -202,7 +205,7 @@ acceptance. Real historical schema-v1 installation migration remains an
 explicitly documented validation limitation; the synthetic schema-contract
 tests are not represented as historical-installation evidence.
 
-## M9 — Product validation (in progress)
+## M9 — Product validation (implementation and packaged acceptance complete)
 
 The product promise is explicitly scoped to OpenAI project-configured limits,
 caller-supplied OpenAI response-header evidence, local profiles/credential
@@ -235,6 +238,22 @@ success (Git emits the pre-existing access-denied warning while scanning the
 untouched `.pytest-remediation-release` directory). No live provider or
 inference request was made.
 
-The exact-commit wheel, clean outside-checkout install, optional LiteLLM extra,
-and final release candidate matrix remain pending. M9 must not be marked
-complete until those checks and the final documentation review are recorded.
+The wheel built from M9 commit `3bf6486413972a99af452eda5371ea459ce26d14`
+was installed into a fresh isolated Python 3.13.5 environment outside the
+checkout, with `dev`, `gateway`, and `litellm` extras from official PyPI. The
+wheel SHA-256 is
+`b914baf80a531ffd93d3d8d8ca20ffe4c7df6e9eb55b79c858e0ac299fdc94b2`.
+The installed import resolved to that environment's `site-packages`; package
+metadata and all three extras were present; installed CLI `--help`, the
+mocked first-use example, Ruff, and `pip check` succeeded. The full suite ran
+from outside the checkout with pytest's `pythonpath` disabled: **212 passed,
+0 skipped in 17.38s**, including the LiteLLM integration tests with the
+optional extra installed. Ruff printed an access-denied warning while
+scanning the pre-existing `.pytest-remediation-release` directory, then
+reported all checks passed. That directory was not modified or removed.
+
+This is installed-wheel verification on Windows x64/Python 3.13.5 only. M3's
+Python 3.11–3.13 matrix predates M9 changes; M9 itself has not been rerun on
+Python 3.11/3.12 or Linux/macOS. No live provider or inference request was
+made. The actual historical schema-v1 migration limitation remains unchanged.
+See [compatibility.md](compatibility.md) for exact package evidence.

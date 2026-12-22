@@ -1,8 +1,8 @@
 # Approved roadmap
 
-All milestones are ordered by dependency. M0–M8 are complete and M9 product
-validation is in progress. Future scope below is approved by the product
-mandate, not a claim that it has shipped.
+All milestones are ordered by dependency. M0–M9 are complete within their
+documented platform and evidence limits. Future scope below is approved by
+the product mandate, not a claim that it has shipped.
 
 ## M0 — Architecture and domain alignment
 
@@ -221,9 +221,10 @@ Detailed evidence and platform limits are in `docs/compatibility.md` and
 
 ## M9 — Product validation and first-release usability
 
-**Status: in progress.** Define an accurately scoped first-release promise,
-complete the supported OpenAI evidence ingestion workflow, validate a fully
-mocked first-use example, and verify the exact release candidate package.
+**Status: complete on Windows x64/Python 3.13.5.** M9 defined an accurately
+scoped first-release promise, completed the supported OpenAI evidence
+ingestion workflow, validated a fully mocked first-use example, and verified
+the exact implementation commit's package.
 
 **Acceptance criteria**
 
@@ -249,6 +250,12 @@ mocked first-use example, and verify the exact release candidate package.
   metadata, import paths, SDK, CLI, core and optional dependencies, full tests,
   Ruff and `pip check` are verified. Skips are reported as skips. Platform and
   real historical schema-v1 migration limitations remain explicit.
+
+M9 evidence: wheel from commit `3bf6486413972a99af452eda5371ea459ce26d14`
+installed into a fresh external environment with `dev`, `gateway`, and
+`litellm` extras; full suite **212 passed, 0 skipped**, installed SDK path,
+CLI help, mocked first-use example, Ruff, and `pip check` all passed. Exact
+wheel hash and platform limits are in [compatibility.md](compatibility.md).
 
 **Dependencies and boundaries**
 

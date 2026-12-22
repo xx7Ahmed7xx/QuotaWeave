@@ -301,7 +301,9 @@
   variants were inspected and removed; the v2-only temporary version probe
   was unnecessary because the canonical script performs that check inline.
 
-## M9 — Product validation and end-to-end evidence flow (in progress)
+## M9 — Product validation and end-to-end evidence flow
+
+**Status: complete within the documented limits below.**
 
 - Established the narrow initial product promise: OpenAI project-configured
   limits, caller-supplied OpenAI response-header evidence, local evidence and
@@ -331,6 +333,20 @@
   passed, `pip check` found no broken requirements, and `git diff --check`
   returned success with the known warning for the untouched pytest temp
   directory. No external provider or inference calls were made.
-- Exact-commit wheel verification and optional-extra runs remain pending.
-  M9 stays in progress until an installed wheel and optional LiteLLM/Gateway
-  test environments are verified and recorded.
+- Built M9 implementation commit
+  `3bf6486413972a99af452eda5371ea459ce26d14` as
+  `quotaweave-0.1.0-py3-none-any.whl`; SHA-256
+  `b914baf80a531ffd93d3d8d8ca20ffe4c7df6e9eb55b79c858e0ac299fdc94b2`.
+- Installed the exact wheel in a fresh external Python 3.13.5 environment
+  with `dev`, `gateway`, and `litellm` extras from official PyPI. Installed
+  import path was the external `site-packages`; package version and declared
+  extras were verified. CLI help and the mock-only first-use example passed.
+- Full tests ran from outside the checkout with pytest `pythonpath` empty:
+  **212 passed, 0 skipped in 17.38s**. LiteLLM 1.114.2 and gateway httpx
+  0.29.0 were present, so optional integration tests ran. Ruff 0.17.8
+  reported all checks passed; `pip check` found no broken requirements.
+- Ruff emitted an access-denied warning while scanning the pre-existing
+  `.pytest-remediation-release` directory. It was left untouched. No live
+  provider/inference request was made. M9 wheel verification is limited to
+  Windows x64/Python 3.13.5; real historical schema-v1 migration remains
+  unverified. See [compatibility.md](compatibility.md).
