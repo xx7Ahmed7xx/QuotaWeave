@@ -93,6 +93,53 @@ def test_openai_admin_adapter_parses_configured_limits_without_usage():
     assert "admin" not in evidence.provenance
 
 
+def test_openai_admin_adapter_preserves_documented_daily_windows():
+    result = OpenAIProjectRateLimitAdapter().parse_response(
+        {
+            "data": [
+                {
+                    "model": "gpt-test",
+                    "batch_1_day_max_input_tokens": 500_000,
+                    "max_requests_per_1_day": 2_000,
+                    "max_requests_per_1_minute": 60,
+                }
+            ]
+        },
+        scope_id="project:proj-test",
+        profile_id="work",
+        collected_at=datetime(2025, 1, 1, tzinfo=UTC),
+    )
+    assert result.state == CheckState.SUCCESS
+    windows = {item.name: item.window_seconds for item in result.evidence[0].measurements}
+    assert windows["gpt-test:batch_1_day_max_input_tokens"] == 86_400
+    assert windows["gpt-test:max_requests_per_1_day"] == 86_400
+    assert windows["gpt-test:max_requests_per_1_minute"] == 60
+    assert all(item.kind == MeasurementKind.LIMIT for item in result.evidence[0].measurements)
+
+
+def test_openai_client_preserves_falsey_injected_transport():
+    class FalseyTransport:
+        called = False
+
+        def __bool__(self):
+            return False
+
+        def get(self, _url, *, headers, timeout):
+            self.called = True
+            assert headers["Authorization"] == "Bearer mocked-only"
+            assert timeout > 0
+            return JsonHttpResponse(
+                200, {}, b'{"data":[{"model":"gpt-test","max_requests_per_1_minute":60}]}'
+            )
+
+    transport = FalseyTransport()
+    result = OpenAIProjectRateLimitClient(transport=transport).check(
+        "project-test", "mocked-only"
+    )
+    assert transport.called
+    assert result.state == CheckState.SUCCESS
+
+
 @pytest.mark.parametrize("payload", [None, {}, {"data": [{"model": 4}]}])
 def test_openai_admin_adapter_reports_malformed_response_safely(payload):
     result = OpenAIProjectRateLimitAdapter().parse_response(
@@ -147,10 +194,12 @@ def test_openai_response_evidence_adapter_keeps_scope_and_source():
         datetime(2025, 1, 1, tzinfo=UTC),
         scope_id="project:abc",
         profile_id="work",
+        provenance="https://api.openai.com/v1/chat/completions",
     )
     assert len(result) == 1
     assert result[0].scope_id == "project:abc"
     assert result[0].profile_id == "work"
+    assert result[0].provenance == "https://api.openai.com/v1/chat/completions"
     assert result[0].method.value == "response_header"
     assert result[0].measurements[0].value == 60
     assert result[0].measurements[1].value == 13

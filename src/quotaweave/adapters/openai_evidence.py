@@ -17,7 +17,7 @@ class OpenAIResponseEvidenceAdapter:
     """Map caller-supplied rate-limit headers into scoped rich evidence."""
 
     def __init__(self, parser: OpenAIRateLimitAdapter | None = None) -> None:
-        self._parser = parser or OpenAIRateLimitAdapter()
+        self._parser = parser if parser is not None else OpenAIRateLimitAdapter()
 
     def observe_evidence(
         self,
@@ -26,6 +26,7 @@ class OpenAIResponseEvidenceAdapter:
         *,
         scope_id: str,
         profile_id: str | None = None,
+        provenance: str | None = None,
     ) -> tuple[Evidence, ...]:
         """Return one evidence record per supported rate-limit dimension."""
         if not scope_id.strip():
@@ -59,6 +60,7 @@ class OpenAIResponseEvidenceAdapter:
                         )
                         for item in measurements
                     ),
+                    provenance=provenance,
                 )
             )
         return tuple(records)

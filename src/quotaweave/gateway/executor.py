@@ -119,7 +119,7 @@ class OpenAICompatibleAdapter:
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self._timeout = timeout_seconds
-        self._client = client or httpx.AsyncClient()
+        self._client = client if client is not None else httpx.AsyncClient()
         self._owns_client = client is None
 
     async def complete(self, candidate: RouteCandidate, payload: JsonObject) -> JsonObject:

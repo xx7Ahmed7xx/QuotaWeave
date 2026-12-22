@@ -4,7 +4,11 @@ Provider-independent infrastructure intelligence for API and AI capacity.
 
 ## Project status
 
-Early prototype — M0–M8 are complete; the Python SDK, standalone CLI, local HTTP API, independent route planner, optional LiteLLM routing plugin, and optional inference gateway are available.
+M0–M8 are complete and M9 product validation is in progress. QuotaWeave is
+currently a focused Python SDK and local CLI/API foundation with one active
+provider check (OpenAI project-configured limits), passive OpenAI response-
+header evidence, local history, and advisory routing. It is not a universal
+provider or per-key quota discovery tool.
 
 ## Design principles
 
@@ -38,7 +42,7 @@ The initial prototype provides:
 - SQLite schema v2 with immutable scoped evidence/measurements, persisted derived assessments, and an additive v1 history migration.
 - Passive OpenAI response-header evidence and an explicit OpenAI admin rate-limit check client; admin results are configured limits, not live use.
 - Explicit published-policy evidence creation that performs no scraping and is not treated as live quota.
-- A read-only CLI for inspecting resolved statuses and SQLite observation history.
+- CLI commands for read-only resolved-status/history inspection, explicit provider checks, profile/credential management, evidence and assessment inspection, rebuilds, and local API serving.
 - Versioned non-secret provider profiles and explicit credential references stored separately from quota data.
 - A minimal quota state engine with explicit save outcomes.
 
@@ -102,8 +106,9 @@ resolved statuses, `show --provider NAME --resource NAME` to inspect one, and
 CLI opens an existing schema-version-1 or schema-version-2 database in SQLite read-only mode; it
 does not create, migrate, or update database files. See [CLI usage](docs/cli.md).
 
-M1 also adds profile and credential-management commands. They do not query
-providers yet; see [provider profiles](docs/profiles.md).
+Profile and credential-management commands use explicit configuration and
+credential references; `check` performs the supported OpenAI project check.
+See [provider profiles](docs/profiles.md).
 
 See the [provider capability matrix](docs/provider-capabilities.md) for the
 distinction between implemented parsers, documented but unsupported endpoints,
@@ -124,6 +129,16 @@ From the project checkout, install it only when needed with
 The separate OpenAI-compatible inference gateway is documented in
 [docs/gateway.md](docs/gateway.md). Install it only when needed with
 `python -m pip install -e ".[gateway]"` from the project checkout.
+
+For a complete no-network first-use walkthrough, install the project and run
+[`examples/first_use.py`](examples/first_use.py). It uses a mock transport and
+mock-only credential, then shows configured-limit `unknown`, recent response
+evidence, and stale evidence separately.
+
+```powershell
+python -m pip install .
+python examples/first_use.py
+```
 
 ## License
 

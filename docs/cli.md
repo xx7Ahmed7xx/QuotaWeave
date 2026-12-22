@@ -50,6 +50,10 @@ prints the latest persisted projection. `rebuild-assessments` writes a new
 projection using the supplied freshness age and limited threshold; new
 evidence invalidates the previous projection for its scope.
 
+The CLI does not currently have a command for importing arbitrary rich
+evidence. Use the SDK's `QuotaWeave.record_evidence()` or the authenticated,
+loopback-only `POST /api/v1/evidence` API endpoint for that workflow.
+
 `serve` starts the versioned local HTTP API over the same application services.
 It binds to loopback by default, rejects non-loopback addresses, and can read
 an optional bearer token from a specifically named environment variable. See

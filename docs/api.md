@@ -51,6 +51,7 @@ endpoint for importing, reading, or returning credential values.
 | POST | `/profiles` | Create a profile using the version-1 profile shape |
 | GET | `/profiles/{id}` | Read one profile |
 | POST | `/profiles/{id}/check` | Run the configured active provider check |
+| POST | `/evidence` | Validate and persist one caller-supplied evidence item |
 | GET | `/statuses` | List resolved statuses |
 | GET | `/statuses/{provider}/{resource}` | Read one resolved status |
 | GET | `/history?provider=...&resource=...` | Read retained legacy observations |
@@ -64,6 +65,21 @@ outcomes use HTTP 200 with a typed `state` and safe `reason`; the result does
 not imply that provider data is live usage when the adapter reports only
 configured limits. Assessment rebuild accepts `max_age_seconds` and an
 optional `limited_at_or_below` threshold.
+
+`POST /api/v1/evidence` accepts one rich evidence object using the same fields
+returned by `GET /api/v1/evidence`, except `id` is omitted. Each measurement
+includes `name`, `kind`, `unit`, `value` (decimal string or JSON number, or
+null), `window_seconds`, and `reset_at`. Provider, resource, scope, evidence
+kind, collection method, aware timestamps, confidence, and measurement values
+are validated before persistence. A new item returns `201` with `created: true`;
+an idempotent duplicate returns `200` with `created: false`. The request is
+subject to the 64 KiB limit and the server's existing optional bearer auth and
+loopback-only bind policy. New evidence invalidates that scope's assessment;
+use `POST /api/v1/assessments/rebuild` with an explicit freshness policy to
+rebuild it. No credential value belongs in this payload.
+Credential-shaped identifiers, measurement metadata, or provenance are
+rejected by domain validation; callers should use stable non-secret IDs and
+safe source references.
 
 Status records include the domain `utilization` value. When the quota limit is
 zero and usage is positive, utilization is undefined and appears as JSON

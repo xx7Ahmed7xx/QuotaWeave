@@ -4,10 +4,24 @@
 explicit profile and storage dependencies; it does not search for configuration
 or credentials.
 
+From the repository root, install the package in the active environment with
+`python -m pip install .`. Then run `python examples/first_use.py` for a
+complete no-network walkthrough using only a mock transport and mock-only
+credential. For development tools, use `python -m pip install -e ".[dev]"`.
+
 The SDK exposes `QuotaStatus.utilization` as `None` when the limit is zero and
 usage is positive, because the ratio is undefined. `remaining` is zero and
 `overage` reports the positive excess. API and CLI JSON represent this value as
 `null`.
+
+Rich passive observations can be submitted through
+`QuotaWeave.record_evidence(evidence)`. It validates the evidence and its
+measurements, persists it idempotently, and returns `True` only for a new
+record. Inserting evidence invalidates the affected assessment. Call
+`rebuild_assessments()` explicitly with the desired freshness policy before
+reading the updated assessment. Evidence retains its provider, resource,
+scope, profile, collection method, provenance, timestamps, confidence, and
+measurement dimensions.
 
 ## Configure an OpenAI project check
 
@@ -86,12 +100,14 @@ quotaweave = QuotaWeave(storage=InMemoryStorage())
 The in-memory backend supports the same resolved-status, scoped-evidence, and
 assessment service methods, but data lasts only for the process lifetime.
 
-## Current scope
+## Current product scope
 
-The SDK currently has one active provider check adapter (OpenAI project rate
-limits), a passive OpenAI response-header evidence adapter, explicit published
-policy evidence creation, and generic application/storage ports. Anthropic and
-other providers are listed as documented but not yet implemented in the
-[capability matrix](provider-capabilities.md). There is no CLI or SDK free-tier
-discovery, provider-key validation, HTTP API, routing engine, or live provider
-test coverage yet.
+The SDK currently supports an explicitly configured OpenAI project rate-limit
+check (configured limits only), caller-supplied passive OpenAI response-header
+evidence, caller-supplied published-policy evidence, local persistence and
+assessment, and pure advisory routing over supplied candidates. Rich evidence
+can be submitted through `record_evidence`; the local API provides the same
+operation at `POST /api/v1/evidence`. The standalone CLI and local HTTP API are
+implemented and described in their own guides. Anthropic and other provider
+adapters, free-tier discovery, provider-key validation, automatic proxy
+observation, and live-provider verification are not implemented or claimed.

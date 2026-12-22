@@ -21,11 +21,12 @@ from quotaweave.domain.evidence import (
 )
 
 _LIMITS = (
-    ("max_requests_per_1_minute", MeasurementKind.LIMIT, "requests"),
-    ("max_tokens_per_1_minute", MeasurementKind.LIMIT, "tokens"),
-    ("max_images_per_1_minute", MeasurementKind.LIMIT, "images"),
-    ("max_audio_megabytes_per_1_minute", MeasurementKind.LIMIT, "megabytes"),
-    ("batch_1_day_max_input_tokens", MeasurementKind.LIMIT, "tokens"),
+    ("max_requests_per_1_minute", MeasurementKind.LIMIT, "requests", 60),
+    ("max_tokens_per_1_minute", MeasurementKind.LIMIT, "tokens", 60),
+    ("max_images_per_1_minute", MeasurementKind.LIMIT, "images", 60),
+    ("max_audio_megabytes_per_1_minute", MeasurementKind.LIMIT, "megabytes", 60),
+    ("batch_1_day_max_input_tokens", MeasurementKind.LIMIT, "tokens", 86400),
+    ("max_requests_per_1_day", MeasurementKind.LIMIT, "requests", 86400),
 )
 
 
@@ -71,7 +72,7 @@ class OpenAIProjectRateLimitAdapter:
                     reason="response contains an invalid model rate-limit entry",
                 )
             measurements: list[Measurement] = []
-            for field, kind, unit in _LIMITS:
+            for field, kind, unit, window_seconds in _LIMITS:
                 if field not in item or item[field] is None:
                     continue
                 value = item[field]
@@ -87,7 +88,7 @@ class OpenAIProjectRateLimitAdapter:
                         kind=kind,
                         unit=unit,
                         value=value,
-                        window_seconds=60 if "per_1_minute" in field else None,
+                        window_seconds=window_seconds,
                     )
                 )
             if measurements:
@@ -138,9 +139,9 @@ class OpenAIProjectRateLimitClient:
     ) -> None:
         if timeout <= 0:
             raise ValueError("timeout must be positive")
-        self._transport = transport or UrllibJsonTransport()
-        self._parser = parser or OpenAIProjectRateLimitAdapter()
-        self._retry_policy = retry_policy or RetryPolicy()
+        self._transport = transport if transport is not None else UrllibJsonTransport()
+        self._parser = parser if parser is not None else OpenAIProjectRateLimitAdapter()
+        self._retry_policy = retry_policy if retry_policy is not None else RetryPolicy()
         self._timeout = timeout
         self._sleep = sleep
 

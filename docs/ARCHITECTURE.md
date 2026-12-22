@@ -8,7 +8,7 @@
 - `storage.memory.InMemoryStorage` is the reference for resolved-status reconciliation and also supports scoped evidence and assessment storage for SDK use.
 - `storage.sqlite.SQLiteStorage` provides durable history and resolved state using Python's standard-library `sqlite3`.
 - `adapters` defines the transport-independent provider contract and normalized outcomes. `OpenAIRateLimitAdapter` maps response headers into domain observations and has no HTTP or credential responsibilities.
-- `application.QuotaWeave` is the shared SDK/CLI facade for explicit profiles, credentials, provider checks, status, evidence, and assessments. The CLI uses read-only SQLite for inspection commands and writable SQLite only for check persistence and assessment rebuilds.
+- `application.QuotaWeave` is the shared SDK/CLI facade for explicit profiles, credentials, provider checks, status, validated rich-evidence ingestion and reads, and assessments. The CLI uses read-only SQLite for inspection commands and writable SQLite only for check persistence and assessment rebuilds.
 - `api.LocalAPIServer` exposes versioned local JSON endpoints over the same application facade. It uses only the standard library and rejects non-loopback binds because it does not provide TLS. Optional bearer authentication protects local endpoints.
 - `routing` ranks explicit deployment candidates using availability assessments and user constraints. It is advisory and never executes inference or reserves quota.
 - `routing_integration` defines a provider-independent candidate translation, evaluation, and filtering contract. The first optional implementation is `integrations.litellm`; it filters only explicit hard constraints, publishes ranking/explanation signals, and leaves native selection and execution to LiteLLM.
@@ -109,8 +109,9 @@ environment files, or credentials.
 ## Local API boundary
 
 `LocalAPIServer` exposes `/api/v1` JSON operations for health, non-secret
-profiles, explicit checks, resolved statuses, history, scoped evidence, and
-assessments. It calls the shared `QuotaWeave` facade and returns typed provider
+profiles, explicit checks, resolved statuses, history, scoped evidence
+ingestion/reads, and assessments. Evidence ingestion accepts only typed
+non-secret data under the existing body bound. It calls the shared `QuotaWeave` facade and returns typed provider
 check outcomes. The standard-library server accepts only IPv4 loopback binds;
 remote cleartext access is prohibited. A local bearer token can be supplied
 through a named environment reference. Requests are not logged, bodies are

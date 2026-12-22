@@ -68,6 +68,21 @@ def test_evidence_rejects_invalid_identifiers_timestamps_and_provenance(changes)
         make_evidence(**changes)
 
 
+def test_evidence_rejects_credential_shaped_scope_and_provenance():
+    with pytest.raises(ValueError, match="scope_id"):
+        make_evidence(scope_id="sk-proj-abcdefghijklmnop")
+    with pytest.raises(ValueError, match="provenance"):
+        make_evidence(provenance="Bearer test-only-placeholder")
+    with pytest.raises(ValueError, match="measurement metadata"):
+        make_evidence(
+            measurements=(
+                Measurement(
+                    "Bearer test-only-placeholder", MeasurementKind.USED, "tokens", 1
+                ),
+            )
+        )
+
+
 def test_equivalent_timezone_offsets_have_same_stable_identity():
     first = make_evidence()
     second = make_evidence(

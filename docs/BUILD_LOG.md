@@ -300,3 +300,37 @@
   check, and conservative temp handling. The two redundant `-ps51` script
   variants were inspected and removed; the v2-only temporary version probe
   was unnecessary because the canonical script performs that check inline.
+
+## M9 — Product validation and end-to-end evidence flow (in progress)
+
+- Established the narrow initial product promise: OpenAI project-configured
+  limits, caller-supplied OpenAI response-header evidence, local evidence and
+  assessments, and advisory routing from supplied candidate data. Removed
+  outdated README/SDK statements that denied implemented CLI/API/routing
+  functionality and clarified that configured limits are not live use.
+- Added validated, idempotent `QuotaWeave.record_evidence()` and
+  `POST /api/v1/evidence`. API ingestion reuses the existing application
+  boundary, 64 KiB body cap, loopback bind, optional bearer auth and
+  redacted-error contract. New evidence invalidates the scoped assessment;
+  callers explicitly rebuild with a freshness policy.
+- The passive OpenAI evidence adapter now accepts optional caller-supplied
+  safe provenance and preserves profile, scope and timestamp. Domain evidence
+  rejects common credential-shaped values in identifiers, provenance, and
+  measurement metadata.
+- Official OpenAI project-rate-limit docs specify batch input tokens per day
+  and requests per day. Both are represented with `window_seconds=86400`;
+  one-minute fields use 60. These are configured limits only. Added parser
+  regressions for both daily fields.
+- Added a complete mock-only `examples/first_use.py` and a test that executes
+  it. The workflow creates explicit profile metadata, mocks an admin check,
+  parses and ingests response headers, persists and rebuilds evidence, and
+  demonstrates configured-limit unknown, recent available, and stale state.
+- Full source suite on Python 3.13.5: **204 passed, 8 skipped in 5.84s**. The
+  skips are the optional LiteLLM plugin tests (not passing tests). API tests
+  required authorized loopback access; they passed in the complete run. Ruff
+  passed, `pip check` found no broken requirements, and `git diff --check`
+  returned success with the known warning for the untouched pytest temp
+  directory. No external provider or inference calls were made.
+- Exact-commit wheel verification and optional-extra runs remain pending.
+  M9 stays in progress until an installed wheel and optional LiteLLM/Gateway
+  test environments are verified and recorded.

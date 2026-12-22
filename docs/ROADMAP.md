@@ -1,8 +1,8 @@
 # Approved roadmap
 
-All milestones are ordered by dependency. M0–M8 are complete. The current
-implementation is a foundation only; future scope below is approved by the
-product mandate, not a claim that it has shipped.
+All milestones are ordered by dependency. M0–M8 are complete and M9 product
+validation is in progress. Future scope below is approved by the product
+mandate, not a claim that it has shipped.
 
 ## M0 — Architecture and domain alignment
 
@@ -218,6 +218,45 @@ Detailed evidence and platform limits are in `docs/compatibility.md` and
   checked.
 - Platform and live-provider limits are explicit. Mock tests are not claimed
   as live provider verification.
+
+## M9 — Product validation and first-release usability
+
+**Status: in progress.** Define an accurately scoped first-release promise,
+complete the supported OpenAI evidence ingestion workflow, validate a fully
+mocked first-use example, and verify the exact release candidate package.
+
+**Acceptance criteria**
+
+- Product documentation consistently distinguishes configured limits,
+  response-observed rate-limit evidence, usage, remaining capacity, and
+  unknown/stale assessment states. No unsupported provider or automatic
+  per-key discovery is claimed.
+- `QuotaWeave` exposes a validated rich evidence ingestion operation that
+  preserves scope, profile, provenance, source/method, timestamps, confidence,
+  and measurements. New evidence invalidates the affected assessment and the
+  caller explicitly rebuilds using a freshness policy.
+- The local API offers a corresponding bounded evidence-ingestion operation
+  under its existing loopback and optional bearer-auth policy, or documents a
+  specific reason to defer it.
+- OpenAI configured limit parser preserves documented minute/day window
+  semantics and continues to distinguish configured maximum from observed
+  consumption.
+- A runnable mocked example demonstrates install/configuration, a mocked
+  configured-limit check, passive response-header parsing and ingestion,
+  persistence, assessment rebuild, and unknown/stale interpretation without
+  real credentials or provider access.
+- Wheel from the exact release candidate installs outside the checkout;
+  metadata, import paths, SDK, CLI, core and optional dependencies, full tests,
+  Ruff and `pip check` are verified. Skips are reported as skips. Platform and
+  real historical schema-v1 migration limitations remain explicit.
+
+**Dependencies and boundaries**
+
+- Builds on M1–M8 profile, evidence, storage, API, routing, and packaging
+  contracts; no schema migration is required by the current ingestion API.
+- Does not add providers, scraping, automatic environment discovery, a
+  custom credential vault, microservices, or mandatory LiteLLM.
+- Live provider requests require separate owner authorization.
 
 ## Cross-cutting requirements
 

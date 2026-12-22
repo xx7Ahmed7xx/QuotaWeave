@@ -26,9 +26,10 @@ The HTTP caller is responsible for supplying headers from a response associated
 with the intended account/project/model scope.
 
 `OpenAIResponseEvidenceAdapter` wraps that parser and attaches explicit
-profile/scope identity, response-header collection method, and typed limit/used
-measurements. It preserves reset semantics and remains passive: the caller
-supplies response headers and the timestamp.
+profile/scope identity, response-header collection method, typed limit/used
+measurements, and an optional caller-supplied safe source reference. It
+preserves reset semantics and remains passive: the caller supplies response
+headers, timestamp, scope and optional provenance; none are inferred.
 
 See [OpenAI rate-limit header documentation](https://developers.openai.com/api/docs/guides/rate-limits).
 
@@ -61,10 +62,14 @@ requires the caller to have obtained the response with an appropriately
 authorized OpenAI organization admin credential. The adapter only parses a
 response; it does not send requests, resolve credentials, or retry. It reports
 configured per-model request/token and recognized capacity limits as provider
-reported configuration. That endpoint does not provide live current usage or
-remaining quota, so the parser does not fabricate either. Unknown response
-fields are ignored; an entry with no recognized measurement is marked
-unsupported. Malformed recognized fields fail as invalid response.
+reported configuration. Recognized fields include one-minute request, token,
+image, and audio-megabyte limits, plus one-day batch input-token and request
+limits. Their `window_seconds` values are 60 or 86,400 as documented; they
+remain configured maxima, never observed consumption. That endpoint does not
+provide live current usage or remaining quota, so the parser does not
+fabricate either. Unknown response fields are ignored; an entry with no
+recognized measurement is marked unsupported. Malformed recognized fields
+fail as invalid response.
 
 The endpoint and permission contract are documented by [OpenAI's List project
 rate limits API](https://developers.openai.com/api/reference/ruby/resources/admin/subresources/organization/subresources/projects/subresources/rate_limits/methods/list_rate_limits).

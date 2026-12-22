@@ -173,3 +173,27 @@ Gateway `fallback_used` means a candidate other than the route plan's selected
 candidate succeeded. Route input order is not authoritative; the planner's
 ranked order, including priority, selects the initial candidate. Unmapped
 adapters remain visible as `adapter_unavailable` attempts.
+
+## D-024: M9 first-release evidence ingestion
+
+The first-release promise is limited to the implemented OpenAI project
+configured-limit check, caller-supplied OpenAI response-header evidence,
+local evidence/history and assessments, and advisory routing over supplied
+candidates. Configured maxima are not current usage or remaining quota.
+Provider-wide discovery, per-key discovery, automatic LiteLLM ranking, and
+unsupported provider coverage are not claimed.
+
+Rich evidence enters through `QuotaWeave.record_evidence()` or the matching
+`POST /api/v1/evidence` endpoint. Both validate and preserve source/method,
+profile/scope, timestamps, confidence, provenance and measurement data, then
+use the existing immutable EvidenceStorage contract. The API adds no new
+network boundary: it keeps the existing loopback-only bind, optional bearer
+authentication, body cap and generic error response. Assessment rebuild
+remains explicit because callers select freshness policy; new evidence
+invalidates the affected projection until rebuild.
+
+OpenAI admin configured maxima that explicitly name a one-minute or one-day
+period carry `window_seconds=60` or `86400`. In particular,
+`batch_1_day_max_input_tokens` and `max_requests_per_1_day` are daily configured
+limits, not usage observations. This mapping follows the official project
+rate-limit schema and does not infer consumption.

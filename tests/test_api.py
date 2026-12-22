@@ -171,6 +171,96 @@ def test_profile_check_api_uses_explicit_reference_and_returns_evidence(tmp_path
         assert "test-secret-admin-key" not in json.dumps(result)
 
 
+def test_api_ingests_evidence_with_scope_provenance_auth_and_idempotency(tmp_path):
+    now = datetime.now(UTC).isoformat()
+    body = {
+        "provider": "openai",
+        "resource": "requests_per_window",
+        "scope_id": "project:demo/model:gpt-test",
+        "profile_id": "demo",
+        "kind": "provider_reported",
+        "method": "response_header",
+        "observed_at": now,
+        "collected_at": now,
+        "confidence": 1.0,
+        "provenance": "https://provider.example/response-metadata",
+        "measurements": [
+            {
+                "name": "limit", "kind": "limit", "unit": "requests",
+                "value": "60", "window_seconds": 60, "reset_at": None,
+            },
+            {
+                "name": "used", "kind": "used", "unit": "requests",
+                "value": "13", "window_seconds": 60, "reset_at": None,
+            },
+        ],
+    }
+    token = "m9-api-ingestion-test-token-with-over-32-chars"
+    with SQLiteStorage(tmp_path / "evidence-api.db") as storage:
+        service = make_service(tmp_path, storage)
+        with LocalAPIServer(service, token=token, port=0) as server:
+            code, denied = call_api(server, "/api/v1/evidence", method="POST", body=body)
+            assert code == 401
+            assert denied["error"]["code"] == "unauthorized"
+
+            code, created = call_api(
+                server, "/api/v1/evidence", method="POST", body=body, token=token
+            )
+            assert code == 201
+            assert created["created"] is True
+            assert created["evidence"]["scope_id"] == "project:demo/model:gpt-test"
+            assert created["evidence"]["profile_id"] == "demo"
+            assert created["evidence"]["provenance"] == body["provenance"]
+
+            code, duplicate = call_api(
+                server, "/api/v1/evidence", method="POST", body=body, token=token
+            )
+            assert code == 200
+            assert duplicate["created"] is False
+
+            query = urlencode(
+                {
+                    "provider": "openai",
+                    "resource": "requests_per_window",
+                    "scope": "project:demo/model:gpt-test",
+                }
+            )
+            assert call_api(server, f"/api/v1/evidence?{query}", token=token)[1][
+                "evidence"
+            ][0]["id"] == created["evidence"]["id"]
+            assert call_api(
+                server,
+                "/api/v1/assessments/rebuild",
+                method="POST",
+                body={"max_age_seconds": 300},
+                token=token,
+            )[1]["rebuilt"] == 1
+            assessment = call_api(server, f"/api/v1/assessments?{query}", token=token)[1]
+            assert assessment["state"] == "available"
+
+
+def test_api_evidence_ingestion_rejects_invalid_values_without_persistence(tmp_path):
+    now = datetime.now(UTC).isoformat()
+    body = {
+        "provider": "openai", "resource": "requests_per_window", "scope_id": "project:demo",
+        "kind": "provider_reported", "method": "response_header", "observed_at": now,
+        "collected_at": now, "confidence": True, "measurements": [],
+    }
+    with SQLiteStorage(tmp_path / "invalid-evidence-api.db") as storage:
+        with LocalAPIServer(make_service(tmp_path, storage), port=0) as server:
+            code, result = call_api(server, "/api/v1/evidence", method="POST", body=body)
+            assert code == 400
+            assert result["error"]["code"] == "invalid_evidence"
+            assert storage.list_evidence("openai", "requests_per_window", "project:demo") == []
+
+            body["confidence"] = 1.0
+            body["provenance"] = "Bearer test-only-placeholder"
+            code, result = call_api(server, "/api/v1/evidence", method="POST", body=body)
+            assert code == 400
+            assert result["error"]["code"] == "invalid_evidence"
+            assert "test-only-placeholder" not in json.dumps(result)
+
+
 def test_api_authentication_and_non_loopback_policy(tmp_path):
     service = make_service(tmp_path)
     token = "randomized-test-token-with-at-least-32-characters"

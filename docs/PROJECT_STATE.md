@@ -201,3 +201,40 @@ The owner-run gateway and full-suite results satisfy remediation test
 acceptance. Real historical schema-v1 installation migration remains an
 explicitly documented validation limitation; the synthetic schema-contract
 tests are not represented as historical-installation evidence.
+
+## M9 — Product validation (in progress)
+
+The product promise is explicitly scoped to OpenAI project-configured limits,
+caller-supplied OpenAI response-header evidence, local profiles/credential
+references/evidence history/assessments, and advisory routing over supplied
+candidates. No universal or per-key provider discovery, automatic LiteLLM
+ranking, or unsupported provider coverage is claimed.
+
+Implemented in this worktree: `QuotaWeave.record_evidence()` validates rich
+evidence and measurement values before idempotent persistence; new records
+invalidate the affected assessment until an explicit policy-based rebuild.
+`POST /api/v1/evidence` uses the same facade and preserves existing 64 KiB,
+loopback, optional bearer-auth, and safe-error behavior. Passive OpenAI
+response evidence can carry caller-supplied profile/scope and safe provenance.
+OpenAI admin configured batch-token/day and requests/day fields now retain
+their documented 86,400-second windows. Common credential-shaped evidence
+identifiers, provenance and measurement metadata are rejected using
+conservative domain shape checks.
+
+The runnable `examples/first_use.py` uses an in-memory mock credential and
+mock transport only. It persists configured-limit evidence and response-header
+evidence, rebuilds assessments, and shows configured-limit `unknown`, recent
+`available`, and stale states. A test executes the example.
+
+Source verification on Python 3.13.5: full suite **204 passed, 8 skipped in
+5.84s**. The eight skips are optional LiteLLM tests; they are not counted as
+passing. Loopback API tests initially received WinError 10013 in the restricted
+process, then passed when run with local loopback permission. Ruff passed,
+`pip check` found no broken requirements, and `git diff --check` returned
+success (Git emits the pre-existing access-denied warning while scanning the
+untouched `.pytest-remediation-release` directory). No live provider or
+inference request was made.
+
+The exact-commit wheel, clean outside-checkout install, optional LiteLLM extra,
+and final release candidate matrix remain pending. M9 must not be marked
+complete until those checks and the final documentation review are recorded.

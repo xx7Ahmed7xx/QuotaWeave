@@ -8,13 +8,21 @@ import json
 import math
 import threading
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from quotaweave.application import ApplicationError, QuotaWeave
-from quotaweave.domain.evidence import Assessment, Evidence
+from quotaweave.domain.evidence import (
+    Assessment,
+    CollectionMethod,
+    Evidence,
+    EvidenceKind,
+    Measurement,
+    MeasurementKind,
+)
 from quotaweave.domain.models import QuotaStatus
 from quotaweave.profiles import ProfileConfig, ProfileConfigError, ProviderProfile
 
@@ -264,6 +272,13 @@ def _handler_for(service: QuotaWeave, token: str | None) -> type[BaseHTTPRequest
                     )
                 service.save_profile(profile)
                 return HTTPStatus.CREATED, _profile_record(profile)
+            if route == "/evidence":
+                evidence = _parse_evidence(body)
+                created = service.record_evidence(evidence)
+                return (HTTPStatus.CREATED if created else HTTPStatus.OK), {
+                    "created": created,
+                    "evidence": _evidence_record(evidence),
+                }
             if route.startswith("/profiles/") and route.endswith("/check"):
                 profile_id = unquote(route.removeprefix("/profiles/").removesuffix("/check"))
                 if not profile_id or "/" in profile_id or body:
@@ -415,6 +430,97 @@ def _profile_record(profile: ProviderProfile) -> dict[str, object]:
         "scope": {"type": profile.scope_type, "id": profile.scope_id},
         "settings": profile.settings,
     }
+
+
+def _parse_evidence(body: dict[str, Any]) -> Evidence:
+    """Parse a strict, non-secret rich evidence request payload."""
+    required = {
+        "provider",
+        "resource",
+        "scope_id",
+        "kind",
+        "method",
+        "observed_at",
+        "collected_at",
+        "confidence",
+        "measurements",
+    }
+    optional = {"profile_id", "provenance"}
+    if not required <= body.keys() or body.keys() - required - optional:
+        raise _ApiProblem(
+            HTTPStatus.BAD_REQUEST,
+            "invalid_evidence",
+            "evidence fields are missing or unsupported",
+        )
+    try:
+        confidence = body["confidence"]
+        if type(confidence) not in {int, float} or not _finite_number(confidence):
+            raise ValueError
+        if not isinstance(body["measurements"], list):
+            raise ValueError
+        measurements = []
+        for item in body["measurements"]:
+            if not isinstance(item, dict) or set(item) != {
+                "name", "kind", "unit", "value", "window_seconds", "reset_at"
+            }:
+                raise ValueError
+            value = item["value"]
+            if value is not None:
+                if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+                    raise ValueError
+                value = Decimal(str(value))
+            window = item["window_seconds"]
+            if window is not None and type(window) is not int:
+                raise ValueError
+            reset_at = item["reset_at"]
+            if reset_at is not None:
+                if not isinstance(reset_at, str):
+                    raise ValueError
+                reset_at = datetime.fromisoformat(reset_at)
+            measurements.append(
+                Measurement(
+                    name=item["name"],
+                    kind=MeasurementKind(item["kind"]),
+                    unit=item["unit"],
+                    value=value,
+                    window_seconds=window,
+                    reset_at=reset_at,
+                )
+            )
+        for field in ("provider", "resource", "scope_id"):
+            if not isinstance(body[field], str):
+                raise ValueError
+        profile_id = body.get("profile_id")
+        provenance = body.get("provenance")
+        if profile_id is not None and not isinstance(profile_id, str):
+            raise ValueError
+        if provenance is not None and not isinstance(provenance, str):
+            raise ValueError
+        return Evidence(
+            provider=body["provider"],
+            resource=body["resource"],
+            scope_id=body["scope_id"],
+            kind=EvidenceKind(body["kind"]),
+            method=CollectionMethod(body["method"]),
+            observed_at=_parse_timestamp(body["observed_at"]),
+            collected_at=_parse_timestamp(body["collected_at"]),
+            confidence=float(confidence),
+            measurements=tuple(measurements),
+            profile_id=profile_id,
+            provenance=provenance,
+        )
+    except (ArithmeticError, AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        raise _ApiProblem(
+            HTTPStatus.BAD_REQUEST,
+            "invalid_evidence",
+            "evidence failed domain validation",
+        ) from None
+
+
+def _parse_timestamp(value: object) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("timestamp must be a string")
+    return datetime.fromisoformat(value)
 
 
 def _status_record(status: QuotaStatus) -> dict[str, object]:

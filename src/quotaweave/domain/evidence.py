@@ -2,10 +2,16 @@
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
+
+_CREDENTIAL_SHAPE = re.compile(
+    r"(?i)(?:sk[-_][a-z0-9_-]{12,}|AIza[a-z0-9_-]{20,}|"
+    r"gh[pousr]_[a-z0-9]{20,}|xox[baprs]-[a-z0-9-]{12,}|bearer\s+\S+)"
+)
 
 
 class EvidenceKind(StrEnum):
@@ -69,8 +75,12 @@ class Measurement:
     reset_at: datetime | None = None
 
     def __post_init__(self) -> None:
-        if not self.name.strip() or not self.unit.strip():
+        if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError("measurement name and unit cannot be empty")
+        if not isinstance(self.unit, str) or not self.unit.strip():
+            raise ValueError("measurement name and unit cannot be empty")
+        if _CREDENTIAL_SHAPE.search(self.name) or _CREDENTIAL_SHAPE.search(self.unit):
+            raise ValueError("measurement metadata cannot contain credential-shaped data")
         if self.window_seconds is not None and self.window_seconds <= 0:
             raise ValueError("window_seconds must be positive")
         if self.reset_at is not None:
@@ -106,16 +116,28 @@ class Evidence:
     def __post_init__(self) -> None:
         for field_name in ("provider", "resource"):
             value = getattr(self, field_name)
-            if not value.strip():
+            if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{field_name} cannot be empty")
+            if _CREDENTIAL_SHAPE.search(value):
+                raise ValueError(f"{field_name} cannot contain credential-shaped data")
             object.__setattr__(self, field_name, value.strip().casefold())
-        if not self.scope_id.strip():
+        if not isinstance(self.scope_id, str) or not self.scope_id.strip():
             raise ValueError("scope_id cannot be empty")
+        if _CREDENTIAL_SHAPE.search(self.scope_id):
+            raise ValueError("scope_id cannot contain credential-shaped data")
         object.__setattr__(self, "scope_id", self.scope_id.strip())
-        if self.profile_id is not None and not self.profile_id.strip():
-            raise ValueError("profile_id cannot be empty when provided")
-        if self.provenance and ("@" in self.provenance or "?" in self.provenance):
-            raise ValueError("provenance must not contain URL userinfo or query values")
+        if self.profile_id is not None:
+            if not isinstance(self.profile_id, str) or not self.profile_id.strip():
+                raise ValueError("profile_id must be a non-empty string when provided")
+            if _CREDENTIAL_SHAPE.search(self.profile_id):
+                raise ValueError("profile_id cannot contain credential-shaped data")
+        if self.provenance is not None:
+            if not isinstance(self.provenance, str):
+                raise ValueError("provenance must be a string or null")
+            if "@" in self.provenance or "?" in self.provenance:
+                raise ValueError("provenance must not contain URL userinfo or query values")
+            if _CREDENTIAL_SHAPE.search(self.provenance):
+                raise ValueError("provenance cannot contain credential-shaped data")
         _validate_timestamp(self.observed_at, "observed_at")
         _validate_timestamp(self.collected_at, "collected_at")
         if not 0 <= self.confidence <= 1:

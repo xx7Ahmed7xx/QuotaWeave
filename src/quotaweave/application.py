@@ -14,7 +14,14 @@ from quotaweave.credentials import (
     SystemCredentialStore,
     resolve_credential,
 )
-from quotaweave.domain.evidence import Assessment, Evidence
+from quotaweave.domain.evidence import (
+    Assessment,
+    CollectionMethod,
+    Evidence,
+    EvidenceKind,
+    Measurement,
+    MeasurementKind,
+)
 from quotaweave.domain.models import QuotaStatus
 from quotaweave.profiles import (
     CredentialReference,
@@ -64,7 +71,9 @@ class QuotaWeave:
         self.profile_file = profile_file
         self.credential_store = credential_store
         self.environ = os.environ if environ is None else environ
-        self._openai_client = openai_client or OpenAIProjectRateLimitClient()
+        self._openai_client = (
+            openai_client if openai_client is not None else OpenAIProjectRateLimitClient()
+        )
 
     def list_profiles(self) -> tuple[ProviderProfile, ...]:
         """List non-secret profiles from the explicitly selected file."""
@@ -227,6 +236,51 @@ class QuotaWeave:
         """Record a compatible legacy quota status."""
         return self._quota_storage().save(status)
 
+    def record_evidence(self, evidence: Evidence) -> bool:
+        """Validate and persist one rich evidence item; return whether it was new.
+
+        Saving new evidence invalidates the affected assessment. Rebuild it
+        explicitly with the caller's freshness policy after ingestion.
+        """
+        if not isinstance(evidence, Evidence):
+            raise ValueError("evidence must be an Evidence instance")
+        if not isinstance(evidence.kind, EvidenceKind):
+            raise ValueError("evidence kind is invalid")
+        if not isinstance(evidence.method, CollectionMethod):
+            raise ValueError("evidence collection method is invalid")
+        if type(evidence.confidence) not in {int, float}:
+            raise ValueError("evidence confidence must be a number")
+        try:
+            if any(not isinstance(item.kind, MeasurementKind) for item in evidence.measurements):
+                raise ValueError("measurement kind is invalid")
+            measurements = tuple(
+                Measurement(
+                    name=item.name,
+                    kind=item.kind,
+                    unit=item.unit,
+                    value=item.value,
+                    window_seconds=item.window_seconds,
+                    reset_at=item.reset_at,
+                )
+                for item in evidence.measurements
+            )
+            validated = Evidence(
+                provider=evidence.provider,
+                resource=evidence.resource,
+                scope_id=evidence.scope_id,
+                kind=evidence.kind,
+                method=evidence.method,
+                observed_at=evidence.observed_at,
+                collected_at=evidence.collected_at,
+                confidence=float(evidence.confidence),
+                measurements=measurements,
+                profile_id=evidence.profile_id,
+                provenance=evidence.provenance,
+            )
+        except (AttributeError, TypeError, ValueError) as error:
+            raise ValueError("evidence failed domain validation") from error
+        return self._evidence_storage().save_evidence(validated)
+
     def list_statuses(self) -> list[QuotaStatus]:
         """List compatible resolved statuses."""
         return self._quota_storage().list_all()
@@ -268,7 +322,11 @@ class QuotaWeave:
         return self.profile_file
 
     def _credential_store(self) -> CredentialStore:
-        return self.credential_store or SystemCredentialStore()
+        return (
+            self.credential_store
+            if self.credential_store is not None
+            else SystemCredentialStore()
+        )
 
     def _quota_storage(self) -> ApplicationStorage:
         if self.storage is None:

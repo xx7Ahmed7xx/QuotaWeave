@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from quotaweave.adapters import OpenAIProjectRateLimitClient
 from quotaweave.adapters.http import JsonHttpResponse
 from quotaweave.application import QuotaWeave
@@ -8,6 +10,8 @@ from quotaweave.domain.evidence import (
     CollectionMethod,
     Evidence,
     EvidenceKind,
+    Measurement,
+    MeasurementKind,
 )
 from quotaweave.profiles import CredentialReference, ProfileConfig, ProfileFile, ProviderProfile
 from quotaweave.storage.memory import InMemoryStorage
@@ -122,3 +126,77 @@ def test_unsupported_provider_and_invalid_scope_do_not_resolve_credentials(tmp_p
         storage=InMemoryStorage(), profile_file=ProfileFile(invalid_scope_path), environ={}
     )
     assert invalid_scope_service.check_profile("primary").result.state.value == "invalid_response"
+
+
+def test_record_evidence_validates_persists_scope_provenance_and_invalidates_assessment():
+    storage = InMemoryStorage()
+    now = datetime.now(UTC)
+    prior = Evidence(
+        "openai", "requests_per_window", "project:one/model:gpt-test",
+        EvidenceKind.PROVIDER_REPORTED, CollectionMethod.RESPONSE_HEADER,
+        now - timedelta(minutes=1), now - timedelta(minutes=1), 1.0,
+        measurements=(), profile_id="primary",
+        provenance="https://docs.example/rate-limits",
+    )
+    storage.save_evidence(prior)
+    storage.rebuild_assessments(now=now, max_age=timedelta(minutes=5))
+    assert storage.get_assessment(
+        "openai", "requests_per_window", "project:one/model:gpt-test"
+    ) is not None
+
+    service = QuotaWeave(storage=storage)
+    incoming = Evidence(
+        "OpenAI", "requests_per_window", "project:one/model:gpt-test",
+        EvidenceKind.PROVIDER_REPORTED, CollectionMethod.RESPONSE_HEADER,
+        now, now, 1.0,
+        measurements=(
+            Measurement("limit", MeasurementKind.LIMIT, "requests", 60, 60),
+            Measurement("used", MeasurementKind.USED, "requests", 13, 60),
+        ),
+        profile_id="primary",
+        provenance="https://provider.example/response-metadata",
+    )
+
+    assert service.record_evidence(incoming) is True
+    assert service.record_evidence(incoming) is False
+    assert storage.get_assessment(
+        "openai", "requests_per_window", "project:one/model:gpt-test"
+    ) is None
+    stored = service.evidence("openai", "requests_per_window", "project:one/model:gpt-test")
+    assert incoming in stored
+    assert stored[-1].profile_id == "primary"
+    assert stored[-1].provenance == "https://provider.example/response-metadata"
+    assert service.rebuild_assessments(now=now, max_age=timedelta(minutes=5)) == 1
+    assert storage.get_assessment(
+        "openai", "requests_per_window", "project:one/model:gpt-test"
+    ).state == AssessmentState.AVAILABLE
+
+
+def test_record_evidence_rejects_invalid_or_non_evidence_input():
+    service = QuotaWeave(storage=InMemoryStorage())
+    with pytest.raises(ValueError, match="Evidence instance"):
+        service.record_evidence({"provider": "openai"})
+
+    evidence = Evidence(
+        "openai", "requests_per_window", "project:one", EvidenceKind.OBSERVED,
+        CollectionMethod.RESPONSE_HEADER, datetime.now(UTC), datetime.now(UTC), 0.5,
+    )
+    object.__setattr__(evidence, "confidence", True)
+    with pytest.raises(ValueError, match="confidence"):
+        service.record_evidence(evidence)
+
+
+def test_falsey_custom_credential_store_and_openai_client_are_preserved():
+    class FalseyCredentialStore:
+        def __bool__(self):
+            return False
+
+    class FalseyOpenAIClient:
+        def __bool__(self):
+            return False
+
+    credential_store = FalseyCredentialStore()
+    openai_client = FalseyOpenAIClient()
+    service = QuotaWeave(credential_store=credential_store, openai_client=openai_client)
+    assert service._credential_store() is credential_store
+    assert service._openai_client is openai_client
