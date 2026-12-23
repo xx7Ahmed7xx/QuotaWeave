@@ -40,19 +40,19 @@ jobs:
         run: python -m ruff check .
 
       - name: Core test suite
-        run: python -m pytest -q
+        run: python -m pytest -q --ignore=tests/test_ci_enforcement.py
 
       - name: Install gateway extra
         run: python -m pip install -e ".[gateway]"
 
       - name: Gateway tests
-        run: python -m pytest tests/test_gateway.py -vv
+        run: python -m pytest tests/test_ci_enforcement.py::test_gateway_extra_installed tests/test_gateway.py -vv
 
       - name: Install LiteLLM extra
         run: python -m pip install -e ".[litellm]"
 
       - name: LiteLLM integration tests
-        run: python -m pytest tests/test_litellm_plugin.py -vv
+        run: python -m pytest tests/test_ci_enforcement.py::test_litellm_extra_installed tests/test_litellm_plugin.py -vv
 
       - name: Build wheel
         run: >-
